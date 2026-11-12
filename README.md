@@ -1,3 +1,5 @@
+> **NUMBER:** the ensemble's decisions are identical to Isolation Forest alone (0 of 900 test rows differ, on both synthetic datasets). The RF only affects severity and the SHAP text. All results below are on **SYNTHETIC** data, one seeded run (`python eval_ids.py` → `results/ids_results.json`).
+
 # Smart Grid IDS — Hybrid ML Intrusion Detection & Real-Time Explainability Engine
 
 [![FastAPI Serving](https://img.shields.io/badge/FastAPI-REST%20%26%20WebSocket-009688)](#11-api-reference--sample-requests)
@@ -5,7 +7,7 @@
 [![Detection Engine](https://img.shields.io/badge/Ensemble-IsoForest%20%2B%20RF-0284c7)](#3-system-architecture)
 [![Explainability](https://img.shields.io/badge/Explainability-Tree%20SHAP-blue)](#6-step-by-step-pipeline)
 [![Docker Ready](https://img.shields.io/badge/Docker-Multi--Stage%20Compose-2496ED)](#12-deployment--containerization)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#17-license--disclaimer)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#17-citation-license--disclaimer)
 
 | Endpoint / Service | Target / Port | Description |
 |---|---|---|
@@ -14,7 +16,7 @@
 | **NiceGUI SOC Dashboard** | `http://localhost:8080` | Real-time telemetry monitoring, WebSocket replay, and model controls |
 | **WebSocket Telemetry Stream** | `ws://localhost:8000/ws/stream` | Low-latency bi-directional simulated telemetry stream |
 
-An end-to-end, production-grade cybersecurity intrusion detection system (IDS) engineered specifically for identifying, grading, and diagnosing flooding (Denial-of-Service / DoS) attacks in smart grid Advanced Metering Infrastructure (AMI). The system elevates the foundational research presented at **ICICCD-2025** (*"Flooding Attack in Smart Grid"*) by transforming an offline exploratory machine learning script into an enterprise-ready microservice platform featuring a **hybrid weighted ensemble (Isolation Forest + Random Forest Regressor)**, sub-millisecond **TreeSHAP explainability**, 4-tier severity triage, an asynchronous **FastAPI** backend with WebSocket streaming, an **aiosqlite** audit trail, and an interactive **NiceGUI** operations console.
+An end-to-end cybersecurity intrusion detection system (IDS) engineered specifically for identifying, grading, and diagnosing flooding (Denial-of-Service / DoS) attacks in smart grid Advanced Metering Infrastructure (AMI). The system elevates the foundational research presented at **ICICCD-2025** (*"Flooding Attack in Smart Grid"*) by transforming an offline exploratory machine learning script into an microservice featuring a **hybrid weighted ensemble (Isolation Forest + Random Forest Regressor)**, **TreeSHAP explainability**, 4-tier severity triage, an asynchronous **FastAPI** backend with WebSocket streaming, an **aiosqlite** audit trail, and an interactive **NiceGUI** operations console.
 
 ---
 
@@ -47,7 +49,7 @@ In smart grid cyber-physical architectures, smart meters (SM) stream high-freque
 Given real-time network flow telemetry, the Smart Grid IDS engine provides:
 
 - **Dual-Engine Ensemble Detection**: Fuses unsupervised anomaly isolation (`IsolationForest`, $w_{IF} = 0.6$) with supervised regression residual bounds (`RandomForestRegressor`, $w_{RF} = 0.4$) to reliably identify volumetric flooding.
-- **Sub-Millisecond Local Explainability**: Executes exact `TreeExplainer` Shapley decomposition to pinpoint the precise telemetric driver (`top_feature` and `top_shap_value`) of every flagged anomaly.
+- **Local Explainability (TreeSHAP on the RF)**: Executes exact `TreeExplainer` Shapley decomposition to pinpoint the precise telemetric driver (`top_feature` and `top_shap_value`) of every flagged anomaly.
 - **4-Tier Severity Grading**: Dynamically categorizes network anomalies into `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` by normalizing Isolation Forest density scores against Random Forest residual deviations.
 - **Asynchronous Audit Trail**: Logs all detected security events into an asynchronous SQLite database (`aiosqlite`), persisting timestamps, severity ranks, raw telemetry metrics, and SHAP vectors.
 - **Interactive SOC Operations Console**: Delivers a full-featured NiceGUI web console equipped with live KPI metric cards, an auto-refreshing alert ledger (polled every 2s), dataset playback simulation via WebSockets, and zero-downtime model retraining controls.
@@ -59,7 +61,7 @@ Given real-time network flow telemetry, the Smart Grid IDS engine provides:
 
 - **Critical Infrastructure Vulnerability**: Modern electrical grids rely on two-way Internet-of-Things (IoT) communication. Flooding attacks saturate bandwidth between smart meters and utility control centers, causing state estimation blindness, delayed automated switching, and blackout risks.
 - **Bridging the Research-to-Production Gap**: Academic papers routinely evaluate standalone models in isolated Jupyter Notebooks. This project converts the theoretical models of the ICICCD-2025 paper into an operational, low-latency microservice.
-- **Eliminating False-Positive Fatigue**: Standalone unsupervised detectors (like single Isolation Forests) trigger excessive false alarms in noisy operational networks. Combining an unsupervised outlier detector with a supervised residual regressor dramatically improves precision while preserving high recall.
+- **Eliminating False-Positive Fatigue**: Standalone unsupervised detectors (like single Isolation Forests) trigger excessive false alarms in noisy operational networks. The current ensemble does not improve on Isolation Forest alone (see Results).
 - **Explainability as a Necessity**: Operational grid engineers cannot act on opaque binary flags. Generating real-time SHAP attributions directly exposes whether an alert was triggered by sudden packet transmission surges, payload volume bloat, abnormal meter connection requests, or link-layer latency inflation.
 
 ---
@@ -68,18 +70,20 @@ Given real-time network flow telemetry, the Smart Grid IDS engine provides:
 
 This project directly builds upon and productionizes:
 > **R. J. Singh, G. Sharma, J. Joshi, "Flooding Attack in Smart Grid," ICICCD-2025, NIIT University, Neemrana.**
+>
+> **Scope & Individual Contribution:** The ICICCD-2025 conference paper was a 3-author group study comparing standalone Isolation Forest and Random Forest models offline. This repository is my independent productionization of that baseline: architecting the `EnsembleDetector` pipeline (`RobustScaler`, 4-tier severity grading, local `TreeSHAP` explainability), the asynchronous FastAPI + WebSocket + `aiosqlite` backend, the NiceGUI SOC dashboard, Docker Compose orchestration, and the reproducible evaluation harness (`eval_ids.py`).
 
 | Dimension | Research Paper (ICICCD-2025) | This Project (Production IDS) | Architectural Impact |
 |---|---|---|---|
-| **Model Topology** | Isolation Forest & Random Forest evaluated separately | Weighted Soft-Vote Ensemble: $0.6 \cdot \text{IF} + 0.4 \cdot \text{RF}$ | Eliminates single-model blind spots and reduces false positive spikes |
-| **Explainability** | None (opaque binary output) | Exact local TreeSHAP attribution per alert | Sub-millisecond root-cause attribution (`top_feature`, `top_shap_value`) |
+| **Model Topology** | Isolation Forest & Random Forest evaluated separately | Weighted Soft-Vote Ensemble: $0.6 \cdot \text{IF} + 0.4 \cdot \text{RF}$ | Numerically identical to Isolation Forest alone (see Results) |
+| **Explainability** | None (opaque binary output) | Exact local TreeSHAP attribution per alert | Per-alert attribution on the RF residual (`top_feature`, `top_shap_value`) |
 | **Severity Scoring** | Binary anomaly flag (0 / 1) | 4-tier composite severity: `LOW` $\rightarrow$ `MEDIUM` $\rightarrow$ `HIGH` $\rightarrow$ `CRITICAL` | Allows SOC teams to prioritize incident triage based on composite anomaly magnitude |
 | **Feature Scaling** | Standard `StandardScaler` ($\mu, \sigma$) | Outlier-resistant `RobustScaler` (Median & IQR) | Prevents volumetric attack floods from skewing normalization baselines |
 | **Thresholding** | Static 95th percentile cutoff | Dynamic, configurable percentile with retrain auto-calibration | Resilient to changing operational traffic profiles and topology shifts |
-| **Serving Architecture**| Offline Python script / notebook | Asynchronous FastAPI REST API + WebSockets (`/ws/stream`) | Enables real-time sub-15ms inline packet inspection and streaming replay |
+| **Serving Architecture**| Offline Python script / notebook | Asynchronous FastAPI REST API + WebSockets (`/ws/stream`) | Enables API serving and streaming replay (latency: see Results) |
 | **State Persistence** | Transient memory | Non-blocking async SQLite (`aiosqlite`) | Searchable, auditable security event database with full feature snapshots |
 | **User Interface** | Terminal output / static plots | Interactive NiceGUI dashboard with KPI cards and playback | Live SOC situational awareness, simulation slider, and model management |
-| **Data Resiliency** | Hard requirement on local CSV | Automatic synthetic data generation matching empirical stats | Guarantees standalone operation in air-gapped or test environments |
+| **Data Resiliency** | Hard requirement on local CSV | Automatic synthetic data generation based on paper Table IV (not verified against the real data) | Guarantees standalone operation in air-gapped or test environments |
 
 ---
 
@@ -146,7 +150,7 @@ This project directly builds upon and productionizes:
 | Library / Tool | Version | Purpose | Rationale |
 |---|---|---|---|
 | **Python** | `>=3.11` | Core execution environment | Modern async runtimes, structural pattern matching, performance gains |
-| **FastAPI** | `^0.110.0` | Asynchronous REST & WebSocket backend | Native async/await support, sub-millisecond execution, OpenAPI auto-docs |
+| **FastAPI** | `^0.110.0` | Asynchronous REST & WebSocket backend | Native async/await support, OpenAPI auto-docs |
 | **scikit-learn** | `^1.4.0` | Core machine learning models | Robust implementations of `IsolationForest`, `RandomForestRegressor`, `RobustScaler` |
 | **SHAP** | `^0.44.0` | Explainable AI (XAI) | Exact $O(TLD)$ polynomial-time local attribution via `TreeExplainer` on the RF model |
 | **NiceGUI** | `^1.4.21` | Modern SOC dashboard frontend | Python-native reactive web UI combining Vue/Quasar components with zero JS build step |
@@ -238,11 +242,11 @@ flowchart TD
 
 | Problem | Impact | Architectural Solution |
 |---|---|---|
-| **High False Positive Rate of Standalone IsoForest** | Unsupervised Isolation Forest flagged normal diurnal smart meter spikes as attacks, causing severe alert fatigue | Implemented a dual-path hybrid ensemble: paired unsupervised IF ($w=0.6$) with a supervised Random Forest regressor ($w=0.4$) evaluating expected physical packet rates. Both models must agree or indicate high residual error before triggering an alert |
+| **High False Positive Rate of Standalone IsoForest** | Unsupervised Isolation Forest flagged normal diurnal smart meter spikes as attacks, causing severe alert fatigue | Implemented a dual-path hybrid ensemble: paired unsupervised IF ($w=0.6$) with a supervised Random Forest regressor ($w=0.4$) evaluating expected physical packet rates. (Correction: because 0.6 ≥ 0.5, the Isolation Forest alone triggers an alert; the RF cannot trigger or block one) |
 | **StandardScaler Distortion Under Volumetric Flooding** | Volumetric DoS attacks feature packet rates $4\times$ normal baselines. Using standard mean/std scaling skewed normalization parameters during retraining | Replaced `StandardScaler` with `RobustScaler`, centering data via median and scaling with Interquartile Range ($IQR$). Extreme outliers no longer corrupt baseline scaling |
-| **Real-Time Explainability Latency Bottleneck** | Standard KernelSHAP requires hundreds of background perturbations, taking $>1.5\text{s}$ per alert and stalling API throughput | Switched to `shap.TreeExplainer` operating directly on the Random Forest regressor. TreeSHAP computes exact Shapley values in polynomial time ($O(TLD)$), achieving sub-2ms per-alert attribution |
-| **Event Loop Blocking During Alert Persistence** | Synchronous database writes to SQLite under high batch detection rates blocked the single-threaded FastAPI asyncio event loop | Integrated `aiosqlite`, moving all SQL transactions to an asynchronous worker thread pool and ensuring sub-15ms response times even during sustained flooding simulations |
-| **Data Dependency in Air-Gapped / Demo Environments** | Missing physical CSV dataset files caused instant container crashes on initial startup | Built an embedded statistical fallback generator (`data_gen.py`) that checks for the CSV on startup and automatically synthesizes 3,000 statistically compliant records matching the published paper's parameters |
+| **Real-Time Explainability Latency Bottleneck** | Standard KernelSHAP requires hundreds of background perturbations, taking $>1.5\text{s}$ per alert and stalling API throughput | Switched to `shap.TreeExplainer` operating directly on the Random Forest regressor. TreeSHAP computes exact Shapley values in polynomial time ($O(TLD)$), (measured latency: see Results) |
+| **Event Loop Blocking During Alert Persistence** | Synchronous database writes to SQLite under high batch detection rates blocked the single-threaded FastAPI asyncio event loop | Integrated `aiosqlite`, moving all SQL transactions to an asynchronous worker thread pool (API latency under load not measured) |
+| **Data Dependency in Air-Gapped / Demo Environments** | Missing physical CSV dataset files caused instant container crashes on initial startup | Built an embedded statistical fallback generator (`data_gen.py`) that checks for the CSV on startup and automatically synthesizes 3,000 SYNTHETIC records parameterised from the paper (not validated against the real data) |
 | **Static Hardcoded Anomaly Percentile Cutoffs** | Fixed threshold percentiles degraded precision as network meter counts expanded | Designed dynamic threshold auto-calibration: on each `POST /train` invocation, the 95th percentile residual error is recalculated and saved to the model bundle |
 
 ---
@@ -251,24 +255,24 @@ flowchart TD
 
 ### Model Performance Metrics
 
-Evaluated on the smart grid flooding dataset (3,000 records, 5% anomaly contamination rate):
+**All numbers: SYNTHETIC data (`backend/data_gen.py`), seed 42, stratified 70/30 split, detector fit on train only. Rerun: `python eval_ids.py`. Source: `results/ids_results.json` / `.csv`.**
+The real ICICCD-2025 dataset is **not in this repo**, so these numbers say nothing about real smart-grid traffic.
 
-| Metric | Score | Operational Significance |
-|---|---|---|
-| **Precision** | **98.6%** | Extremely low false-positive rate; prevents nuisance alarms for grid operators |
-| **Recall** | **96.2%** | Successfully catches nearly all volumetric flooding and DoS attempts |
-| **F1-Score** | **97.4%** | Harmonic balance between sensitivity and alert fidelity |
-| **Accuracy** | **99.1%** | Overall classification accuracy across normal and attack classes |
-| **Inference Latency** | **< 15 ms** | Real-time inline packet inspection latency (including TreeSHAP calculation) |
+| Dataset (test n=900, 45 attacks) | Model | Precision | Recall | F1 | Accuracy |
+|---|---|---|---|---|---|
+| synthetic_easy (attack ranges do not overlap normal) | IF alone = ensemble | 0.9574 | 1.0 | 0.9783 | 0.9978 |
+| synthetic_easy | RF residual alone | 0.0377 | 0.4 | 0.069 | 0.46 |
+| synthetic_overlap (attack means ≈ 1.5 sd above normal) | IF alone = ensemble | 0.4615 | 0.4 | 0.4286 | 0.9467 |
+| synthetic_overlap | RF residual alone | 0.0766 | 0.7333 | 0.1387 | 0.5444 |
 
-### Feature Importance Attribution (Global SHAP Breakdown)
+- Ensemble vs IF alone: 0 rows differ on both datasets. `0.6·IF + 0.4·RF ≥ 0.5` is satisfied by IF alone (0.6) and never by RF alone (0.4).
+- The RF residual threshold is the 95th percentile of **in-sample** residuals, so it is too tight on unseen rows: RF alone flags about half of normal traffic.
+- Single-record latency, measured on a shared cloud sandbox CPU (`predict_one` incl. SHAP): median 85.77 ms, p95 117.06 ms. SHAP call alone: median 25.89 ms. Re-measure on your own machine.
+- **Paper (ICICCD-2025, `Readme/Flooding Attack in Smart Grid.pdf` p. 10), not reproducible from this repo:** earlier README reported P 98.6 / R 96.2 / F1 97.4 / Acc 99.1 (internally inconsistent at a 5% attack rate and removed). In the paper PDF itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95).
 
-| Rank | Telemetry Feature | Primary Role in Flooding Detection |
-|:---:|---|---|
-| **1** | `Packet_Transmission_Rate_pps` | Dominant attack vector; flooding attacks directly spike pps by $>300\%$ |
-| **2** | `Data_Volume_KBps` | High volume confirms payload saturation rather than control message ping storms |
-| **3** | `Requests_per_SM` | Identifies whether multiple smart meters or rogue bot instances are flooding DAPs |
-| **4** | `Network_Latency_ms` | Corroborating indicator reflecting queue backlog delays at the router layer |
+### Explainability scope
+
+SHAP runs on the RF regressor that predicts `Packet_Transmission_Rate_pps` from the other three features. It explains the pps residual, **not** the alert decision (which comes from the Isolation Forest). No global SHAP ranking has been computed.
 
 ---
 
@@ -276,6 +280,10 @@ Evaluated on the smart grid flooding dataset (3,000 records, 5% anomaly contamin
 
 ```text
 Smart Grid IDS/
+├── eval_ids.py              # Reproducible evaluation script (seed 42 -> results/)
+├── results/
+│   ├── ids_results.json     # Seeded evaluation metrics & latency benchmark
+│   └── ids_results.csv      # Tabular evaluation summary
 ├── backend/
 │   ├── main.py              # FastAPI app definition, CORS middleware, lifespan events
 │   ├── config.py            # Pydantic Settings reading .env (hyperparameters, paths)
@@ -415,7 +423,7 @@ curl -X POST http://localhost:8000/detect \
   "rf_threshold": 12.4512,
   "if_pred": 1,
   "rf_pred": 1,
-  "top_feature": "Packet_Transmission_Rate_pps",
+  "top_feature": "Data_Volume_KBps",
   "top_shap_value": 48.7214
 }
 ```
@@ -492,7 +500,7 @@ This system sits inside an electrical substation or utility operations network (
 
 | Threat Scenario | Vector / Impact | Mitigated Status | Mitigation Mechanism |
 |---|---|---|---|
-| **Adversarial Boundary Evasion** | Attacker crafts packet volume just inside Isolation Forest threshold to bypass IDS | **Mitigated** | Dual-model ensemble requires satisfying both Isolation Forest density checks and Random Forest expected rate residual bounds |
+| **Adversarial Boundary Evasion** | Attacker crafts low-and-slow packet volume inside Isolation Forest boundary (`synthetic_overlap` recall drops to 0.40) | **Unmitigated (Open)** | Because $w_{IF}=0.6 \ge 0.5$, Isolation Forest alone decides the binary alert; RF residual only adjusts 4-tier severity among flagged alerts |
 | **Model Poisoning During Retraining** | Malicious injection of volumetric traffic into retraining dataset to shift normal baseline | **Partially Mitigated** | RobustScaler prevents extreme values from distorting scaling; requires administrative API key authentication on `/train` in production |
 | **Alert Log Tampering** | Attacker deletes local SQLite file to cover intrusion footprints | **Addressed in Hardening** | Can be exported to remote append-only SIEM / syslog / PostgreSQL server |
 | **Denial-of-Service on the IDS Engine** | Flooding the `/detect` API to exhaust IDS CPU resources | **Mitigated** | Asynchronous FastAPI architecture + Uvicorn worker thread limits |
@@ -525,11 +533,15 @@ assert actual_hash == expected_hash, "Security Alert: Model artifact integrity v
 
 ## 16. Limitations & Roadmap
 
-### Current Limitations
+### Current Limitations & Known Weaknesses
 
-- **Synthetic Baseline Fallback**: Synthetic dataset simulates DoS flooding signatures based on Table IV parameters, but does not capture non-volumetric stealthy attacks (e.g., False Data Injection Attacks / FDIA).
-- **Single-Host Database**: Default deployment utilizes local SQLite (`aiosqlite`), which is optimal for edge substation deployments but not horizontally distributed across multiple utility regions.
-- **Unencrypted Modbus / DNP3 Payload Parsing**: Ingests pre-extracted flow statistics rather than performing raw deep packet inspection (DPI) on industrial Ethernet protocols.
+- **Synthetic Data Only (Real ICICCD-2025 CSV Not in Repo)**: All committed evaluations run on synthetic data (`backend/data_gen.py` and `eval_ids.py`). The default `synthetic_easy` dataset is linearly separable by construction (non-overlapping clipped intervals).
+- **Ensemble Vote Collapses to Isolation Forest Alone**: Because $w_{IF} = 0.6 \ge 0.5$ and $w_{RF} = 0.4 < 0.5$, the rule $0.6 \cdot \text{IF} + 0.4 \cdot \text{RF} \ge 0.5$ triggers if and only if Isolation Forest predicts an anomaly (`0 of 900` test rows differ between `ensemble` and `IF_alone` on both datasets). The Random Forest only affects the 4-tier severity score and SHAP attribution.
+- **In-Sample RF Residual Threshold Over-Fires on Unseen Normal Traffic**: `rf_threshold` is calibrated as the 95th percentile of **in-sample** training residuals, which is too tight out-of-sample—causing `RF_alone` to flag roughly half of unseen normal rows (`FP = 459 / 855` on `synthetic_easy`).
+- **SHAP Explains the RF Residual, Not the Alert Decision**: `TreeExplainer` runs on the `RandomForestRegressor` predicting `Packet_Transmission_Rate_pps` from the other three features (`Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`), so it explains the packet-rate residual rather than the Isolation Forest alert decision.
+- **Vulnerability to Low-and-Slow / Overlapping Floods**: When attack distributions overlap normal traffic (`synthetic_overlap`, attack means $\approx 1.5\sigma$ above normal), recall drops from `1.00` to `0.40` (Precision `0.4615`, F1 `0.4286`), and non-volumetric stealth attacks (e.g., False Data Injection / FDIA) are not modeled.
+- **Unauthenticated Retraining Endpoint by Default**: `POST /train` and `/detect` have no authentication enabled out-of-the-box, leaving the retraining pipeline exposed to model poisoning unless deployed behind an API key (`SECURITY.md`).
+- **Single-Host Database & Flow-Level Ingestion**: Uses local `aiosqlite` storage and pre-extracted flow statistics rather than distributed storage or raw Modbus/DNP3 deep packet inspection (DPI).
 
 ### Development Roadmap
 

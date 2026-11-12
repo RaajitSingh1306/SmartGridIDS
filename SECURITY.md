@@ -6,7 +6,7 @@ This system sits **inside** a smart grid operations network, receiving traffic t
 
 | Threat | Impact | Mitigated? |
 |---|---|---|
-| Adversarial inputs crafted to evade IF/RF | Model bypass | Partial — ensemble reduces single-model evasion surface |
+| Adversarial / low-and-slow inputs inside IF boundary | Model bypass (`synthetic_overlap` recall = 0.40) | No — because `w_IF = 0.6 >= 0.5`, IF alone decides binary alerts; RF only affects severity |
 | Model poisoning during retrain | Degraded detection | No — retrain endpoint has no auth by default |
 | Alert log tampering | False audit trail | No — SQLite file, no write audit |
 | Data exfiltration via API | Raw traffic leaks | No — endpoints are unauthenticated by default |
@@ -51,7 +51,7 @@ server {
 
 ## Model security
 
-**Adversarial robustness**: An attacker who knows IF's contamination rate can craft traffic that sits just inside the decision boundary. The ensemble partially mitigates this — evading IF does not guarantee evading RF residual thresholding. A future improvement is to add a canary feature (e.g., request inter-arrival jitter) that is hard to spoof simultaneously.
+**Adversarial robustness**: An attacker who knows IF's contamination rate or conducts a low-and-slow flood (`synthetic_overlap`, where attack means sit ~1.5 SD above normal) can evade detection (recall drops from 1.00 to 0.40). Because `w_IF = 0.6 >= 0.5` and `w_RF = 0.4 < 0.5`, the binary alert decision is determined solely by Isolation Forest; the RF residual only influences the 4-tier severity score and SHAP explanation. A future improvement is to recalibrate voting weights/thresholds on held-out validation data and add temporal features (e.g., request inter-arrival jitter).
 
 **Model artefact integrity**: `models/saved/ensemble_detector.pkl` is a Python pickle. Do not load pickle files from untrusted sources. If the model file is delivered over a network, sign it with `hashlib.sha256` and verify before loading.
 

@@ -1,0 +1,102 @@
+{
+  "seed": 42,
+  "data": "SYNTHETIC (backend/data_gen.py, n=3000, 5% attacks); overlap variant = eval_ids.hard_variant",
+  "split": "stratified 70/30, detector fit on train only",
+  "ensemble_rows_differing_from_IF_alone": {
+    "synthetic_easy": 0,
+    "synthetic_overlap": 0
+  },
+  "latency": {
+    "predict_one_ms_median": 85.77,
+    "predict_one_ms_p95": 117.06,
+    "shap_ms_median": 25.89,
+    "shap_ms_p95": 34.61
+  },
+  "results": [
+    {
+      "dataset": "synthetic_easy",
+      "model": "IF_alone",
+      "n_test": 900,
+      "n_attacks": 45,
+      "precision": 0.9574,
+      "recall": 1.0,
+      "f1": 0.9783,
+      "accuracy": 0.9978,
+      "tp": 45,
+      "fp": 2,
+      "fn": 0,
+      "tn": 853
+    },
+    {
+      "dataset": "synthetic_easy",
+      "model": "RF_alone",
+      "n_test": 900,
+      "n_attacks": 45,
+      "precision": 0.0377,
+      "recall": 0.4,
+      "f1": 0.069,
+      "accuracy": 0.46,
+      "tp": 18,
+      "fp": 459,
+      "fn": 27,
+      "tn": 396
+    },
+    {
+      "dataset": "synthetic_easy",
+      "model": "ensemble",
+      "n_test": 900,
+      "n_attacks": 45,
+      "precision": 0.9574,
+      "recall": 1.0,
+      "f1": 0.9783,
+      "accuracy": 0.9978,
+      "tp": 45,
+      "fp": 2,
+      "fn": 0,
+      "tn": 853
+    },
+    {
+      "dataset": "synthetic_overlap",
+      "model": "IF_alone",
+      "n_test": 900,
+      "n_attacks": 45,
+      "precision": 0.4615,
+      "recall": 0.4,
+      "f1": 0.4286,
+      "accuracy": 0.9467,
+      "tp": 18,
+      "fp": 21,
+      "fn": 27,
+      "tn": 834
+    },
+    {
+      "dataset": "synthetic_overlap",
+      "model": "RF_alone",
+      "n_test": 900,
+      "n_attacks": 45,
+      "precision": 0.0766,
+      "recall": 0.7333,
+      "f1": 0.1387,
+      "accuracy": 0.5444,
+      "tp": 33,
+      "fp": 398,
+      "fn": 12,
+      "tn": 457
+    },
+    {
+      "dataset": "synthetic_overlap",
+      "model": "ensemble",
+      "n_test": 900,
+      "n_attacks": 45,
+      "precision": 0.4615,
+      "recall": 0.4,
+      "f1": 0.4286,
+      "accuracy": 0.9467,
+      "tp": 18,
+      "fp": 21,
+      "fn": 27,
+      "tn": 834
+    }
+  ]
+}
+
