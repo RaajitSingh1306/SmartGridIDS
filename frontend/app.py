@@ -91,10 +91,10 @@ async def index():
 async def _dashboard():
     # Metric row
     with ui.row().classes("w-full gap-4 p-4 flex-wrap"):
-        lbl_prec  = _kpi_card("Precision",    "--",  "blue-600")
-        lbl_rec   = _kpi_card("Recall",       "--",  "green-600")
-        lbl_f1    = _kpi_card("F1-Score",     "--",  "purple-600")
-        lbl_acc   = _kpi_card("Accuracy",     "--",  "indigo-600")
+        lbl_prec  = _kpi_card("Precision (in-sample)",    "--",  "blue-600")
+        lbl_rec   = _kpi_card("Recall (in-sample)",       "--",  "green-600")
+        lbl_f1    = _kpi_card("F1 (in-sample)",     "--",  "purple-600")
+        lbl_acc   = _kpi_card("Accuracy (in-sample)",     "--",  "indigo-600")
         lbl_total = _kpi_card("Total Alerts", "0",   "red-600")
 
     ui.separator()

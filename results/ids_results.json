@@ -1,16 +1,77 @@
 {
   "seed": 42,
+  "env": {
+    "python": "3.15.2",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "scikit_learn": "1.9.1",
+    "shap": "0.54.1",
+    "run_utc": "2026-11-30T08:03:05+00:00"
+  },
   "data": "SYNTHETIC (backend/data_gen.py, n=3000, 5% attacks); overlap variant = eval_ids.hard_variant",
+  "data_date_range": "n/a (synthetic rows have no timestamps)",
   "split": "stratified 70/30, detector fit on train only",
   "ensemble_rows_differing_from_IF_alone": {
     "synthetic_easy": 0,
     "synthetic_overlap": 0
   },
+  "in_sample_metrics_reported_by_train": {
+    "synthetic_easy": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0
+    },
+    "synthetic_overlap": {
+      "precision": 0.4,
+      "recall": 0.4,
+      "f1": 0.4,
+      "accuracy": 0.94
+    }
+  },
+  "scaler_check": {
+    "rows": 3000,
+    "robust_vs_standard_agree": 1.0,
+    "robust_vs_none_agree": 1.0
+  },
+  "generator_vs_paper": {
+    "Packet_Transmission_Rate_pps": {
+      "paper_mean": 110.3,
+      "paper_std": 44.93,
+      "synth_mean": 122.87,
+      "synth_std": 61.29
+    },
+    "Data_Volume_KBps": {
+      "paper_mean": 548.93,
+      "paper_std": 228.36,
+      "synth_mean": 613.24,
+      "synth_std": 292.96
+    },
+    "Requests_per_SM": {
+      "paper_mean": 22.97,
+      "paper_std": 13.64,
+      "synth_mean": 26.62,
+      "synth_std": 16.7
+    },
+    "Network_Latency_ms": {
+      "paper_mean": 33.33,
+      "paper_std": 16.23,
+      "synth_mean": 37.81,
+      "synth_std": 24.47
+    }
+  },
+  "rf_residual_mean_test": {
+    "normal": 24.19,
+    "attack": 20.33,
+    "rf_threshold": 19.49
+  },
+  "latency_model": "synthetic_easy",
   "latency": {
-    "predict_one_ms_median": 85.77,
-    "predict_one_ms_p95": 117.06,
-    "shap_ms_median": 25.89,
-    "shap_ms_p95": 34.61
+    "predict_one_ms_median": 55.58,
+    "predict_one_ms_p95": 58.43,
+    "shap_ms_median": 15.45,
+    "shap_ms_p95": 16.11
   },
   "results": [
     {
@@ -99,4 +160,3 @@
     }
   ]
 }
-

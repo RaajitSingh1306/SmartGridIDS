@@ -12,4 +12,4 @@ httpx>=0.27.0
 nicegui>=1.4.21
 python-dotenv>=1.0.0
 websockets>=12.0
-imbalanced-learn>=0.12.0
+pytest>=8.0.0

@@ -24,7 +24,7 @@ async def train(request: Request):
     metrics = ModelMetrics(
         is_trained=True,
         model_path=str(settings.model_path),
-        note="real data" if is_real else "synthetic data (CSV not found)",
+        note=("real data" if is_real else "synthetic data (CSV not found)") + "; metrics are in-sample (scored on the training rows)",
         **train_metrics,
     )
     return TrainResponse(status="ok", rows_used=len(df), metrics=metrics)
@@ -38,6 +38,7 @@ async def get_metrics(request: Request):
     return ModelMetrics(
         is_trained=True,
         model_path=str(settings.model_path),
+        note="in-sample metrics (scored on the training rows)",
         **det.train_metrics,
     )
 

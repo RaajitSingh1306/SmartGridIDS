@@ -5,4 +5,3 @@ synthetic_easy,ensemble,900,45,0.9574,1.0,0.9783,0.9978,45,2,0,853
 synthetic_overlap,IF_alone,900,45,0.4615,0.4,0.4286,0.9467,18,21,27,834
 synthetic_overlap,RF_alone,900,45,0.0766,0.7333,0.1387,0.5444,33,398,12,457
 synthetic_overlap,ensemble,900,45,0.4615,0.4,0.4286,0.9467,18,21,27,834
-

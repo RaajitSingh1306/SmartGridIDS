@@ -5,9 +5,14 @@ from starlette.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from backend import db
+from backend.config import settings
 from backend.main import app
 
-def test_api_workflow():
+def test_api_workflow(tmp_path, monkeypatch):
+    # keep the real model file and alert DB untouched
+    monkeypatch.setattr(settings, "model_dir", str(tmp_path / "models"))
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "alerts.db"))
     with TestClient(app) as client:
         # 1. Health check before train
         res = client.get("/health")
@@ -87,4 +92,4 @@ def test_api_workflow():
         print("\n[SUCCESS] All API endpoints validated successfully!")
 
 if __name__ == "__main__":
-    test_api_workflow()
+    raise SystemExit(pytest.main([__file__, "-q"]))

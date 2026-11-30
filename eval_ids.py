@@ -3,9 +3,13 @@ eval_ids.py : ONE seeded run -> results/ids_results.json + results/ids_results.c
 Rerun:  python eval_ids.py
 All data here is SYNTHETIC (backend/data_gen.py). The real ICICCD-2025 CSV is not in this repo.
 """
-import json, time
+import json, platform, sys, time
+from datetime import datetime, timezone
 from pathlib import Path
 import numpy as np, pandas as pd
+import sklearn, shap
+from sklearn.ensemble import IsolationForest
+from sklearn.preprocessing import RobustScaler, StandardScaler
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
 from backend.data_gen import generate_synthetic
@@ -47,25 +51,56 @@ def run(df, name):
 
 rows = []; diffs = {}
 easy, hard = generate_synthetic(seed=SEED), hard_variant()
+in_sample = {}
 for name, df in (("synthetic_easy", easy), ("synthetic_overlap", hard)):
     r, diff, d, te = run(df, name); rows += r; diffs[name] = diff
+    in_sample[name] = d.train_metrics          # what POST /train and GET /metrics report (scored on the training rows)
+    if name == "synthetic_easy":
+        lat_d, lat_te = d, te                  # latency below is measured on the easy-variant model
 
 # latency (median / p95 ms) on the easy-variant model, 300 single records
-recs = te[FEATURES].to_dict("records")[:300]
+recs = lat_te[FEATURES].to_dict("records")[:300]
 t_pred, t_shap = [], []
 for rec in recs:
-    t = time.perf_counter(); d.predict_one(rec); t_pred.append((time.perf_counter() - t) * 1e3)
+    t = time.perf_counter(); lat_d.predict_one(rec); t_pred.append((time.perf_counter() - t) * 1e3)
 xr = np.array([[rec[f] for f in RF_FEATURES] for rec in recs[:100]])
 for i in range(100):
-    t = time.perf_counter(); d.shap_explainer.shap_values(xr[i:i+1], check_additivity=False); t_shap.append((time.perf_counter() - t) * 1e3)
+    t = time.perf_counter(); lat_d.shap_explainer.shap_values(xr[i:i+1], check_additivity=False); t_shap.append((time.perf_counter() - t) * 1e3)
 lat = dict(predict_one_ms_median=round(float(np.median(t_pred)), 2), predict_one_ms_p95=round(float(np.percentile(t_pred, 95)), 2),
            shap_ms_median=round(float(np.median(t_shap)), 2), shap_ms_p95=round(float(np.percentile(t_shap, 95)), 2))
 
-out = dict(seed=SEED, data="SYNTHETIC (backend/data_gen.py, n=3000, 5% attacks); overlap variant = eval_ids.hard_variant",
+# ---- checks that back README claims --------------------------------------------------
+Xe = easy[FEATURES].values.astype(float)
+sc_pred = {}
+for nm, sc in (("robust", RobustScaler()), ("standard", StandardScaler()), ("none", None)):
+    Z = Xe if sc is None else sc.fit_transform(Xe)
+    sc_pred[nm] = IsolationForest(n_estimators=200, contamination=0.05, random_state=42).fit(Z).predict(Z)
+scaler_check = dict(rows=len(Xe),
+                    robust_vs_standard_agree=float((sc_pred["robust"] == sc_pred["standard"]).mean()),
+                    robust_vs_none_agree=float((sc_pred["robust"] == sc_pred["none"]).mean()))
+PAPER = {"Packet_Transmission_Rate_pps": (110.30, 44.93), "Data_Volume_KBps": (548.93, 228.36),
+         "Requests_per_SM": (22.97, 13.64), "Network_Latency_ms": (33.33, 16.23)}   # paper PDF p.7, whole dataset
+generator_vs_paper = {f: dict(paper_mean=PAPER[f][0], paper_std=PAPER[f][1],
+                              synth_mean=round(float(easy[f].mean()), 2), synth_std=round(float(easy[f].std()), 2))
+                      for f in FEATURES}
+res_te = np.abs(lat_te[RF_TARGET].values - lat_d.rf_model.predict(lat_te[RF_FEATURES].values))
+rf_residual_mean_test = dict(normal=round(float(res_te[lat_te.Anomaly.values == 0].mean()), 2),
+                             attack=round(float(res_te[lat_te.Anomaly.values == 1].mean()), 2),
+                             rf_threshold=round(float(lat_d.rf_threshold), 2))
+env = dict(python=sys.version.split()[0], platform=platform.platform(), numpy=np.__version__, pandas=pd.__version__,
+           scikit_learn=sklearn.__version__, shap=shap.__version__,
+           run_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+
+out = dict(seed=SEED, env=env,
+           data="SYNTHETIC (backend/data_gen.py, n=3000, 5% attacks); overlap variant = eval_ids.hard_variant",
+           data_date_range="n/a (synthetic rows have no timestamps)",
            split="stratified 70/30, detector fit on train only",
-           ensemble_rows_differing_from_IF_alone=diffs, latency=lat, results=rows)
+           ensemble_rows_differing_from_IF_alone=diffs,
+           in_sample_metrics_reported_by_train=in_sample, scaler_check=scaler_check,
+           generator_vs_paper=generator_vs_paper, rf_residual_mean_test=rf_residual_mean_test,
+           latency_model="synthetic_easy", latency=lat, results=rows)
 Path("results").mkdir(exist_ok=True)
-Path("results/ids_results.json").write_text(json.dumps(out, indent=2))
-pd.DataFrame(rows).to_csv("results/ids_results.csv", index=False)
+Path("results/ids_results.json").write_text(json.dumps(out, indent=2) + "\n", newline="\n")
+pd.DataFrame(rows).to_csv("results/ids_results.csv", index=False, lineterminator="\n")
 print(pd.DataFrame(rows).to_string(index=False)); print(diffs); print(lat)
 

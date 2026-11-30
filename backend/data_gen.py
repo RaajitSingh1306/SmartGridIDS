@@ -1,6 +1,6 @@
 """
 Loads the smart grid CSV if present; otherwise generates synthetic data
-matching the paper's statistics (Table IV: means, std devs, anomaly rate 5%).
+using hand-set distributions (5% attacks). Normal-class means were copied from the paper's whole-dataset means, so this does NOT reproduce the paper's statistics (see generator_vs_paper in results/ids_results.json).
 """
 
 import numpy as np
@@ -27,7 +27,7 @@ def load_dataset(path: str) -> tuple[pd.DataFrame, bool]:
 
 
 def generate_synthetic(n: int = 3000, anomaly_rate: float = 0.05, seed: int = 42) -> pd.DataFrame:
-    """Generates smart grid traffic matching paper's Table IV statistics.
+    """Generates SYNTHETIC smart grid traffic (does not reproduce the paper's statistics).
 
     Normal traffic:  low packet rate, moderate volume, low latency.
     Anomalous (DoS): high packet rate, high volume, high requests, high latency.
@@ -36,7 +36,7 @@ def generate_synthetic(n: int = 3000, anomaly_rate: float = 0.05, seed: int = 42
     n_anom = int(n * anomaly_rate)
     n_norm = n - n_anom
 
-    # Normal — paper: pps≈110, vol≈549, req≈23, lat≈33
+    # Normal - means copied from the paper's whole-dataset means (which include the attack rows)
     norm = pd.DataFrame({
         "Packet_Transmission_Rate_pps": rng.normal(110, 30, n_norm).clip(67, 200),
         "Data_Volume_KBps":             rng.normal(549, 150, n_norm).clip(341, 900),

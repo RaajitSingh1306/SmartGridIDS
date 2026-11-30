@@ -5,11 +5,11 @@ EnsembleDetector — weighted vote of Isolation Forest and RF Regressor.
   anomaly if score >= 0.5
 
 Upgrades over the paper:
-  - RobustScaler instead of StandardScaler (less sensitive to attack outliers)
-  - Ensemble vote instead of separate evaluation
-  - SHAP per-prediction (TreeExplainer, no overhead beyond RF inference)
+  - RobustScaler (no effect on the IF decision: IF is invariant to per-feature affine scaling)
+  - Ensemble vote (0.6 / 0.4 with threshold 0.5 reduces to the IF decision alone)
+  - SHAP per prediction (TreeExplainer on the RF; adds latency, see results/ids_results.json)
   - 4-level severity from composite IF score + RF residual magnitude
-  - Auto threshold calibration on retrain
+  - RF residual threshold = percentile of in-sample residuals, recomputed on retrain
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ class EnsembleDetector:
         # SHAP — fit once on training data (fast for TreeExplainer)
         self.shap_explainer = shap.TreeExplainer(self.rf_model)
 
-        # Evaluate on labelled data if available
+        # In-sample metrics: scored on the same rows the model was fitted on (not held-out)
         if "Anomaly" in df.columns:
             labels = df["Anomaly"].values.astype(int)
             preds  = self._batch_vote(X_scaled, X_rf, y, y_hat, residuals)

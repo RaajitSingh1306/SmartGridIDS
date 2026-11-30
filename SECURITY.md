@@ -10,7 +10,7 @@ This system sits **inside** a smart grid operations network, receiving traffic t
 | Model poisoning during retrain | Degraded detection | No — retrain endpoint has no auth by default |
 | Alert log tampering | False audit trail | No — SQLite file, no write audit |
 | Data exfiltration via API | Raw traffic leaks | No — endpoints are unauthenticated by default |
-| DoS against the IDS itself | Detector goes down | Partial — uvicorn rate limiting configurable |
+| DoS against the IDS itself | Detector goes down | No — no rate limiting in code; inference blocks the event loop |
 
 ---
 
@@ -18,7 +18,7 @@ This system sits **inside** a smart grid operations network, receiving traffic t
 
 - **No authentication** on any endpoint. Suitable for air-gapped lab/staging only.
 - **No TLS**. Run behind an nginx reverse proxy with TLS in production.
-- **CORS** is open (`*`). Lock it down to the NiceGUI host in production.
+- **CORS** allows only `CORS_ORIGINS` (default `http://localhost:8080`). Set it to the NiceGUI host in production.
 - SQLite file at `models/alerts.db` is readable by any process with FS access.
 
 ---
@@ -26,11 +26,11 @@ This system sits **inside** a smart grid operations network, receiving traffic t
 ## Production hardening checklist
 
 ```bash
-# 1. API key auth — add to backend/config.py
+# 1. API key auth — API_KEY is already read by backend/config.py but no route enforces it yet
 API_KEY=your-secret-here           # set in .env
 
-# 2. Lock CORS in backend/main.py
-allow_origins=["http://your-nicegui-host:8080"]
+# 2. Set the allowed origin in .env
+CORS_ORIGINS=http://your-nicegui-host:8080
 
 # 3. TLS — nginx snippet
 server {

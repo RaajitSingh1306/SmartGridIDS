@@ -1,4 +1,4 @@
-.PHONY: up down logs build dev-backend dev-frontend install lint
+.PHONY: up down logs build dev-backend dev-frontend install lint test clean
 
 install:
 	pip install -r requirements.txt
@@ -20,6 +20,9 @@ logs:
 
 build:
 	docker compose build
+
+test:
+	python -m pytest -q tests
 
 lint:
 	ruff check backend/ frontend/

@@ -2,7 +2,7 @@
 
 import aiosqlite
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from backend.config import settings
 
 
@@ -39,7 +39,7 @@ async def insert_alert(result: dict, record: dict) -> int:
                 packet_rate, data_volume, requests_sm, latency_ms)
                VALUES (?,?,?,?,?,?,?,?,?)""",
             (
-                datetime.utcnow().isoformat(),
+                datetime.now(timezone.utc).isoformat(),
                 result["severity"],
                 result["ensemble_score"],
                 result["top_feature"],
