@@ -54,7 +54,7 @@ easy, hard = generate_synthetic(seed=SEED), hard_variant()
 in_sample = {}
 for name, df in (("synthetic_easy", easy), ("synthetic_overlap", hard)):
     r, diff, d, te = run(df, name); rows += r; diffs[name] = diff
-    in_sample[name] = d.train_metrics          # what POST /train and GET /metrics report (scored on the training rows)
+    in_sample[name] = d.train_metrics          # what POST /train and GET /metrics report (30% held-out split of the training rows)
     if name == "synthetic_easy":
         lat_d, lat_te = d, te                  # latency below is measured on the easy-variant model
 
@@ -66,7 +66,11 @@ for rec in recs:
 xr = np.array([[rec[f] for f in RF_FEATURES] for rec in recs[:100]])
 for i in range(100):
     t = time.perf_counter(); lat_d.shap_explainer.shap_values(xr[i:i+1], check_additivity=False); t_shap.append((time.perf_counter() - t) * 1e3)
-lat = dict(predict_one_ms_median=round(float(np.median(t_pred)), 2), predict_one_ms_p95=round(float(np.percentile(t_pred, 95)), 2),
+t_att = []
+for rec in lat_te[lat_te.Anomaly == 1][FEATURES].to_dict("records"):   # alerts: SHAP is computed
+    t = time.perf_counter(); lat_d.predict_one(rec); t_att.append((time.perf_counter() - t) * 1e3)
+lat = dict(predict_one_attack_ms_median=round(float(np.median(t_att)), 2), predict_one_attack_ms_p95=round(float(np.percentile(t_att, 95)), 2),
+           predict_one_ms_median=round(float(np.median(t_pred)), 2), predict_one_ms_p95=round(float(np.percentile(t_pred, 95)), 2),
            shap_ms_median=round(float(np.median(t_shap)), 2), shap_ms_p95=round(float(np.percentile(t_shap, 95)), 2))
 
 # ---- checks that back README claims --------------------------------------------------
@@ -96,7 +100,7 @@ out = dict(seed=SEED, env=env,
            data_date_range="n/a (synthetic rows have no timestamps)",
            split="stratified 70/30, detector fit on train only",
            ensemble_rows_differing_from_IF_alone=diffs,
-           in_sample_metrics_reported_by_train=in_sample, scaler_check=scaler_check,
+           train_reported_metrics=in_sample, scaler_check=scaler_check,
            generator_vs_paper=generator_vs_paper, rf_residual_mean_test=rf_residual_mean_test,
            latency_model="synthetic_easy", latency=lat, results=rows)
 Path("results").mkdir(exist_ok=True)

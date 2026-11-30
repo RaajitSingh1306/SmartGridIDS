@@ -1,8 +1,10 @@
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
+from backend.auth import require_api_key
 from backend.schemas import GridRecord, DetectionResult, BatchDetectionResult
 from backend import db
 
-router = APIRouter(prefix="/detect", tags=["detection"])
+router = APIRouter(prefix="/detect", tags=["detection"], dependencies=[Depends(require_api_key)])
 
 
 def _get_detector(request: Request):
@@ -15,7 +17,7 @@ def _get_detector(request: Request):
 @router.post("", response_model=DetectionResult)
 async def detect_one(record: GridRecord, request: Request):
     det = _get_detector(request)
-    result = det.predict_one(record.model_dump())
+    result = await run_in_threadpool(det.predict_one, record.model_dump())
     if result["is_anomaly"]:
         await db.insert_alert(result, record.model_dump())
     return result
@@ -27,7 +29,7 @@ async def detect_batch(records: list[GridRecord], request: Request):
         raise HTTPException(400, "Empty batch.")
     det = _get_detector(request)
     raw = [r.model_dump() for r in records]
-    results = det.predict_batch(raw)
+    results = await run_in_threadpool(det.predict_batch, raw)
     # Persist anomalies
     for res, rec in zip(results, raw):
         if res["is_anomaly"]:

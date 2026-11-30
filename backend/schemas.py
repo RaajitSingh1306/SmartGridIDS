@@ -35,8 +35,8 @@ class DetectionResult(BaseModel):
     rf_threshold: float = Field(..., description="Active residual threshold")
     if_pred: int = Field(..., description="IF prediction (0=normal, 1=anomaly)")
     rf_pred: int = Field(..., description="RF prediction (0=normal, 1=anomaly)")
-    top_feature: str = Field(..., description="Feature with highest SHAP magnitude")
-    top_shap_value: float
+    top_feature: Optional[str] = Field(None, description="Feature with highest SHAP magnitude (alerts only)")
+    top_shap_value: Optional[float] = None
 
 
 class BatchDetectionResult(BaseModel):

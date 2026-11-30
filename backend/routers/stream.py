@@ -7,6 +7,8 @@ Each message is a JSON DetectionResult + the raw record values.
 import asyncio
 import json
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Request
+from starlette.concurrency import run_in_threadpool
+from backend.auth import key_ok
 from backend.data_gen import load_dataset
 from backend.config import settings
 from backend import db
@@ -18,7 +20,11 @@ router = APIRouter(tags=["stream"])
 async def stream(
     websocket: WebSocket,
     delay_ms: int = Query(500, ge=100, le=5000),
+    api_key: str = Query(""),
 ):
+    if not key_ok(api_key):
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     det = websocket.app.state.detector
 
@@ -38,7 +44,7 @@ async def stream(
                 "Requests_per_SM":              float(row["Requests_per_SM"]),
                 "Network_Latency_ms":           float(row["Network_Latency_ms"]),
             }
-            result = det.predict_one(record)
+            result = await run_in_threadpool(det.predict_one, record)
             if result["is_anomaly"]:
                 await db.insert_alert(result, record)
             payload = {**result, **record}

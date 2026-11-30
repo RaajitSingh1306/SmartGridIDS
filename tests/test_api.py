@@ -91,5 +91,26 @@ def test_api_workflow(tmp_path, monkeypatch):
 
         print("\n[SUCCESS] All API endpoints validated successfully!")
 
+def test_api_key_enforced(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "model_dir", str(tmp_path / "models"))
+    monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "alerts.db"))
+    monkeypatch.setattr(settings, "api_key", "secret")
+    rec = {"Packet_Transmission_Rate_pps": 375.0, "Data_Volume_KBps": 1800.0,
+           "Requests_per_SM": 95.0, "Network_Latency_ms": 140.0}
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+        assert client.post("/train").status_code == 401
+        assert client.post("/train", headers={"X-API-Key": "wrong"}).status_code == 401
+        assert client.post("/detect", json=rec).status_code == 401
+        assert client.get("/alerts").status_code == 401
+        assert client.delete("/alerts/clear").status_code == 401
+        with pytest.raises(Exception):
+            with client.websocket_connect("/ws/stream"):
+                pass
+        ok = {"X-API-Key": "secret"}
+        assert client.post("/train", headers=ok).status_code == 200
+        assert client.post("/detect", json=rec, headers=ok).status_code == 200
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))

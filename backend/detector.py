@@ -7,7 +7,7 @@ EnsembleDetector — weighted vote of Isolation Forest and RF Regressor.
 Upgrades over the paper:
   - RobustScaler (no effect on the IF decision: IF is invariant to per-feature affine scaling)
   - Ensemble vote (0.6 / 0.4 with threshold 0.5 reduces to the IF decision alone)
-  - SHAP per prediction (TreeExplainer on the RF; adds latency, see results/ids_results.json)
+  - SHAP per alert (TreeExplainer on the RF; skipped for normal rows)
   - 4-level severity from composite IF score + RF residual magnitude
   - RF residual threshold = percentile of in-sample residuals, recomputed on retrain
 """
@@ -21,6 +21,7 @@ import shap
 from pathlib import Path
 from sklearn.ensemble import IsolationForest, RandomForestRegressor
 from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
+from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import RobustScaler
 from typing import Optional
 
@@ -60,7 +61,7 @@ class EnsembleDetector:
 
     # ── Training ──────────────────────────────────────────────────────────────
 
-    def train(self, df: pd.DataFrame) -> dict:
+    def _fit(self, df: pd.DataFrame) -> None:
         X_all = df[FEATURES].values.astype(float)
         X_rf  = df[RF_FEATURES].values.astype(float)
         y     = df[RF_TARGET].values.astype(float)
@@ -92,13 +93,24 @@ class EnsembleDetector:
         # SHAP — fit once on training data (fast for TreeExplainer)
         self.shap_explainer = shap.TreeExplainer(self.rf_model)
 
-        # In-sample metrics: scored on the same rows the model was fitted on (not held-out)
-        if "Anomaly" in df.columns:
-            labels = df["Anomaly"].values.astype(int)
-            preds  = self._batch_vote(X_scaled, X_rf, y, y_hat, residuals)
-            self.train_metrics = _metrics(labels, preds)
-
+        self.rf_model.n_jobs = 1   # per-record inference: thread start-up costs more than 200 small trees
         self.is_trained = True
+
+    def train(self, df: pd.DataFrame) -> dict:
+        """Fit on all rows. Reported metrics come from a separate fit on a stratified 70%, scored on the other 30%."""
+        self._fit(df)
+        self.train_metrics = {}
+        if "Anomaly" in df.columns:
+            tr, te = train_test_split(df, test_size=0.3, stratify=df["Anomaly"], random_state=42)
+            probe = EnsembleDetector(self.if_n_estimators, self.rf_n_estimators, self.if_contamination,
+                                     self.threshold_pct, self.if_weight)
+            probe._fit(tr)
+            Xa = te[FEATURES].values.astype(float)
+            Xr = te[RF_FEATURES].values.astype(float)
+            y = te[RF_TARGET].values.astype(float)
+            y_hat = probe.rf_model.predict(Xr)
+            preds = probe._batch_vote(probe.scaler.transform(Xa), Xr, y, y_hat, np.abs(y - y_hat))
+            self.train_metrics = _metrics(te["Anomaly"].values.astype(int), preds)
         return self.train_metrics
 
     # ── Inference ─────────────────────────────────────────────────────────────
@@ -108,9 +120,9 @@ class EnsembleDetector:
         x_rf  = np.array([[record[f] for f in RF_FEATURES]], dtype=float)
         x_sc  = self.scaler.transform(x_all)
 
-        # IF
+        # IF, one pass (sklearn's predict() is: score_samples - offset_ < 0)
         if_score = float(self.if_model.score_samples(x_sc)[0])
-        if_pred  = int(self.if_model.predict(x_sc)[0] == -1)
+        if_pred  = int(if_score < self.if_model.offset_)
 
         # RF residual
         y_hat    = float(self.rf_model.predict(x_rf)[0])
@@ -121,9 +133,12 @@ class EnsembleDetector:
         ens_score   = self.if_weight * if_pred + self.rf_weight * rf_pred
         is_anomaly  = ens_score >= 0.5
 
-        # SHAP (regressor → single array of shape [n_features])
-        shap_vals = self.shap_explainer.shap_values(x_rf, check_additivity=False)[0]
-        top_idx   = int(np.argmax(np.abs(shap_vals)))
+        # SHAP only for alerts (regressor -> one array of shape [n_features])
+        top_feature, top_shap = None, None
+        if is_anomaly:
+            shap_vals = self.shap_explainer.shap_values(x_rf, check_additivity=False)[0]
+            top_idx   = int(np.argmax(np.abs(shap_vals)))
+            top_feature, top_shap = RF_FEATURES[top_idx], round(float(shap_vals[top_idx]), 4)
 
         return {
             "is_anomaly":      bool(is_anomaly),
@@ -134,8 +149,8 @@ class EnsembleDetector:
             "rf_threshold":    round(float(self.rf_threshold), 4),
             "if_pred":         if_pred,
             "rf_pred":         rf_pred,
-            "top_feature":     RF_FEATURES[top_idx],
-            "top_shap_value":  round(float(shap_vals[top_idx]), 4),
+            "top_feature":     top_feature,
+            "top_shap_value":  top_shap,
         }
 
     def predict_batch(self, records: list[dict]) -> list[dict]:

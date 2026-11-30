@@ -7,7 +7,7 @@
     "pandas": "3.1.1",
     "scikit_learn": "1.9.1",
     "shap": "0.54.1",
-    "run_utc": "2026-11-30T08:03:05+00:00"
+    "run_utc": "2026-11-30T14:30:40+00:00"
   },
   "data": "SYNTHETIC (backend/data_gen.py, n=3000, 5% attacks); overlap variant = eval_ids.hard_variant",
   "data_date_range": "n/a (synthetic rows have no timestamps)",
@@ -16,7 +16,7 @@
     "synthetic_easy": 0,
     "synthetic_overlap": 0
   },
-  "in_sample_metrics_reported_by_train": {
+  "train_reported_metrics": {
     "synthetic_easy": {
       "precision": 1.0,
       "recall": 1.0,
@@ -24,10 +24,10 @@
       "accuracy": 1.0
     },
     "synthetic_overlap": {
-      "precision": 0.4,
-      "recall": 0.4,
-      "f1": 0.4,
-      "accuracy": 0.94
+      "precision": 0.4615,
+      "recall": 0.3871,
+      "f1": 0.4211,
+      "accuracy": 0.9476
     }
   },
   "scaler_check": {
@@ -68,10 +68,12 @@
   },
   "latency_model": "synthetic_easy",
   "latency": {
-    "predict_one_ms_median": 55.58,
-    "predict_one_ms_p95": 58.43,
-    "shap_ms_median": 15.45,
-    "shap_ms_p95": 16.11
+    "predict_one_attack_ms_median": 26.92,
+    "predict_one_attack_ms_p95": 29.11,
+    "predict_one_ms_median": 30.57,
+    "predict_one_ms_p95": 33.63,
+    "shap_ms_median": 15.29,
+    "shap_ms_p95": 17.31
   },
   "results": [
     {

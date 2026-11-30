@@ -5,8 +5,8 @@ from pathlib import Path
 # Add project root to sys.path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from backend.data_gen import load_dataset, random_record
-from backend.detector import EnsembleDetector
+from backend.data_gen import generate_synthetic, load_dataset, random_record
+from backend.detector import FEATURES, EnsembleDetector
 from backend.config import settings
 from backend import db
 
@@ -44,6 +44,19 @@ async def _pipeline(model_path):
     assert count == 1 and len(alerts) == 1
 
     print("\n[SUCCESS] Pipeline and models validated!")
+
+
+def test_predict_one_matches_vectorised_models():
+    df = generate_synthetic(n=600, seed=1)
+    det = EnsembleDetector(if_n_estimators=50, rf_n_estimators=50)
+    det.train(df)
+    head = df.head(200)
+    ref = (det.if_model.predict(det.scaler.transform(head[FEATURES].values.astype(float))) == -1).astype(int)
+    results = det.predict_batch(head[FEATURES].to_dict("records"))
+    assert list(ref) == [r["if_pred"] for r in results]                   # IF score computed once == predict()
+    assert all(r["is_anomaly"] == bool(r["if_pred"]) for r in results)     # README claim: ensemble == IF alone
+    assert all((r["top_feature"] is not None) == r["is_anomaly"] for r in results)   # SHAP only for alerts
+    assert det.train_metrics and 0.0 <= det.train_metrics["f1"] <= 1.0
 
 
 def test_pipeline(tmp_path, monkeypatch):

@@ -15,6 +15,8 @@ import httpx
 from nicegui import ui, app
 
 API = os.getenv("API_BASE", "http://localhost:8000")
+API_KEY = os.getenv("API_KEY", "")
+HEADERS = {"X-API-Key": API_KEY} if API_KEY else {}
 WS  = API.replace("http", "ws") + "/ws/stream"
 
 SEVERITY_COLOR = {
@@ -32,21 +34,21 @@ SEVERITY_BG = {
 
 
 async def get(path: str) -> dict | list:
-    async with httpx.AsyncClient(timeout=5.0) as c:
+    async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as c:
         r = await c.get(f"{API}{path}")
         r.raise_for_status()
         return r.json()
 
 
 async def post(path: str, data: dict | None = None) -> dict:
-    async with httpx.AsyncClient(timeout=30.0) as c:
+    async with httpx.AsyncClient(timeout=30.0, headers=HEADERS) as c:
         r = await c.post(f"{API}{path}", json=data or {})
         r.raise_for_status()
         return r.json()
 
 
 async def delete(path: str) -> dict:
-    async with httpx.AsyncClient(timeout=5.0) as c:
+    async with httpx.AsyncClient(timeout=5.0, headers=HEADERS) as c:
         r = await c.delete(f"{API}{path}")
         r.raise_for_status()
         return r.json()
@@ -91,10 +93,10 @@ async def index():
 async def _dashboard():
     # Metric row
     with ui.row().classes("w-full gap-4 p-4 flex-wrap"):
-        lbl_prec  = _kpi_card("Precision (in-sample)",    "--",  "blue-600")
-        lbl_rec   = _kpi_card("Recall (in-sample)",       "--",  "green-600")
-        lbl_f1    = _kpi_card("F1 (in-sample)",     "--",  "purple-600")
-        lbl_acc   = _kpi_card("Accuracy (in-sample)",     "--",  "indigo-600")
+        lbl_prec  = _kpi_card("Precision (held-out)",    "--",  "blue-600")
+        lbl_rec   = _kpi_card("Recall (held-out)",       "--",  "green-600")
+        lbl_f1    = _kpi_card("F1 (held-out)",     "--",  "purple-600")
+        lbl_acc   = _kpi_card("Accuracy (held-out)",     "--",  "indigo-600")
         lbl_total = _kpi_card("Total Alerts", "0",   "red-600")
 
     ui.separator()
@@ -172,7 +174,7 @@ async def _simulation():
     async def run_sim():
         feed_log.push("── connecting to WebSocket ──")
         try:
-            url = f"{WS}?delay_ms={int(delay.value)}"
+            url = f"{WS}?delay_ms={int(delay.value)}&api_key={API_KEY}"
             async with websockets.connect(url) as ws:
                 async for msg in ws:
                     if _sim_task and _sim_task.cancelled():
@@ -186,7 +188,7 @@ async def _simulation():
                         break
                     flag = "🚨 ANOMALY" if data["is_anomaly"] else "✅ normal "
                     sev  = data.get("severity", "")
-                    feat = data.get("top_feature", "")
+                    feat = data.get("top_feature") or "-"
                     pps  = data.get("Packet_Transmission_Rate_pps", 0)
                     feed_log.push(
                         f"{flag} [{sev:8}] pps={pps:6.1f}  "

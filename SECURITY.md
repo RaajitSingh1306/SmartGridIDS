@@ -10,13 +10,13 @@ This system sits **inside** a smart grid operations network, receiving traffic t
 | Model poisoning during retrain | Degraded detection | No — retrain endpoint has no auth by default |
 | Alert log tampering | False audit trail | No — SQLite file, no write audit |
 | Data exfiltration via API | Raw traffic leaks | No — endpoints are unauthenticated by default |
-| DoS against the IDS itself | Detector goes down | No — no rate limiting in code; inference blocks the event loop |
+| DoS against the IDS itself | Detector goes down | Partial — inference runs in a thread pool so the event loop stays free; no rate limiting |
 
 ---
 
 ## Current security posture (default)
 
-- **No authentication** on any endpoint. Suitable for air-gapped lab/staging only.
+- **No authentication by default** (`API_KEY` empty). Set `API_KEY` to require an `X-API-Key` header on every route except `/health` (`/ws/stream` takes `?api_key=`). Without it: air-gapped lab/staging only.
 - **No TLS**. Run behind an nginx reverse proxy with TLS in production.
 - **CORS** allows only `CORS_ORIGINS` (default `http://localhost:8080`). Set it to the NiceGUI host in production.
 - SQLite file at `models/alerts.db` is readable by any process with FS access.
@@ -26,7 +26,7 @@ This system sits **inside** a smart grid operations network, receiving traffic t
 ## Production hardening checklist
 
 ```bash
-# 1. API key auth — API_KEY is already read by backend/config.py but no route enforces it yet
+# 1. API key auth — set API_KEY in .env (enforced by backend/auth.py)
 API_KEY=your-secret-here           # set in .env
 
 # 2. Set the allowed origin in .env
@@ -40,8 +40,7 @@ server {
     location / { proxy_pass http://localhost:8000; }
 }
 
-# 4. Restrict retrain endpoint
-# Add Depends(verify_api_key) to POST /train
+# 4. POST /train is covered by the same API_KEY check
 
 # 5. SQLite → Postgres for multi-instance or audit requirements
 # Swap aiosqlite for asyncpg in db.py

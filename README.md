@@ -11,7 +11,7 @@
 
 | Endpoint / Service | Target / Port | Description |
 |---|---|---|
-| **FastAPI REST API** | `http://localhost:8000` | Detection, alert-log and metrics service (inference runs synchronously inside the async handlers) |
+| **FastAPI REST API** | `http://localhost:8000` | Detection, alert-log and metrics service (set `API_KEY` to require an `X-API-Key` header) |
 | **Interactive API Docs** | `http://localhost:8000/docs` | OpenAPI / Swagger interactive endpoint documentation |
 | **NiceGUI SOC Dashboard** | `http://localhost:8080` | Real-time telemetry monitoring, WebSocket replay, and model controls |
 | **WebSocket Telemetry Stream** | `ws://localhost:8000/ws/stream` | Server-push replay of the dataset, one row per delay_ms (100-5000) |
@@ -52,7 +52,7 @@ Given real-time network flow telemetry, the Smart Grid IDS engine provides:
 - **Local Explainability (TreeSHAP on the RF)**: Executes exact `TreeExplainer` Shapley decomposition to pinpoint the precise telemetric driver (`top_feature` and `top_shap_value`) of every flagged anomaly.
 - **4-Tier Severity Grading**: Dynamically categorizes network anomalies into `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` by normalizing Isolation Forest density scores against Random Forest residual deviations.
 - **Asynchronous Audit Trail**: Logs all detected security events into an asynchronous SQLite database (`aiosqlite`), persisting timestamps, severity ranks, raw telemetry metrics, and SHAP vectors.
-- **Interactive SOC Operations Console**: Delivers a full-featured NiceGUI web console equipped with live KPI cards (in-sample metrics, see Limitations), an auto-refreshing alert ledger (polled every 2s), dataset playback simulation via WebSockets, and model retraining controls (`POST /train` is synchronous and blocks the API while it runs).
+- **Interactive SOC Operations Console**: Delivers a full-featured NiceGUI web console equipped with live KPI cards (held-out metrics from a 30% split, see Limitations), an auto-refreshing alert ledger (polled every 2s), dataset playback simulation via WebSockets, and model retraining controls (`POST /train` runs in a worker thread).
 - **Self-Healing Data Fallback**: When external network capture CSVs are unmounted, generates a 3,000-sample SYNTHETIC dataset from hand-set normal/attack distributions (it does not reproduce the paper's statistics, see section 6).
 
 ---
@@ -245,7 +245,7 @@ flowchart TD
 | **High False Positive Rate of Standalone IsoForest** | Isolation Forest false alarms (FP = 2 of 855 normal test rows on synthetic_easy, 21 of 855 on synthetic_overlap) | Tried a 0.6 / 0.4 blend of IF and an RF packet-rate residual. **It did not work**: 0.6 >= 0.5, so IF alone decides and the RF can neither add nor remove an alert |
 | **Scaler choice (no-op)** | Assumed mean/std scaling would be distorted by attack rows | Swapped in `RobustScaler`. Checked afterwards: IF predictions are identical with RobustScaler, StandardScaler or no scaler (`scaler_check`), so this changed nothing |
 | **Real-Time Explainability Latency Bottleneck** | KernelSHAP is model-agnostic and slower than TreeSHAP in general (not benchmarked here) | Switched to `shap.TreeExplainer` operating directly on the Random Forest regressor. TreeSHAP computes exact Shapley values in polynomial time ($O(TLD^2)$); measured latency: see Results |
-| **Event Loop Blocking During Alert Persistence** | Synchronous database writes to SQLite under high batch detection rates blocked the single-threaded FastAPI asyncio event loop | Used `aiosqlite` for the alert log (one new connection per insert; API latency under load not measured). Inference itself (`predict_one`, latency: see Results) still runs synchronously inside the `async def` handlers and blocks the loop |
+| **Event Loop Blocking During Alert Persistence** | Synchronous database writes to SQLite under high batch detection rates blocked the single-threaded FastAPI asyncio event loop | Used `aiosqlite` for the alert log (one new connection per insert; API latency under load not measured). Inference runs in a worker thread (`run_in_threadpool`), so the event loop stays free (latency: see Results) |
 | **Data Dependency in Air-Gapped / Demo Environments** | Missing physical CSV dataset files caused instant container crashes on initial startup | Built an embedded statistical fallback generator (`data_gen.py`) that checks for the CSV on startup and automatically synthesizes 3,000 SYNTHETIC records parameterised from the paper (not validated against the real data) |
 | **Static Hardcoded Anomaly Percentile Cutoffs** | Not measured: no experiment varies network size or traffic profile | The percentile is configurable and recomputed on each `POST /train`. **Open**: it is the in-sample residual percentile (too tight on unseen rows, see Results) and the RF cannot change the alert anyway |
 
@@ -267,7 +267,7 @@ The real ICICCD-2025 dataset is **not in this repo**, so these numbers say nothi
 
 - Ensemble vs IF alone: 0 rows differ on both datasets. `0.6·IF + 0.4·RF ≥ 0.5` is satisfied by IF alone (0.6) and never by RF alone (0.4).
 - The RF residual threshold is the 95th percentile of **in-sample** residuals, so it is too tight on unseen rows: RF alone flags about half of normal traffic.
-- Single-record latency (`predict_one` incl. SHAP, 300 records) and the SHAP call alone (100 records): see `latency` in `results/ids_results.json`. It is machine-dependent; the file records the environment it ran in.
+- Single-record latency: `predict_one` over 300 test records (95% normal, so mostly no SHAP), `predict_one` on attack rows only (SHAP included), and the SHAP call alone; see `latency` in `results/ids_results.json`. Machine-dependent; the file records the environment it ran in.
 - **Paper (ICICCD-2025, `Readme/Flooding Attack in Smart Grid.pdf` p. 10), not reproducible from this repo:** In the paper PDF itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95).
 
 ### Explainability scope
@@ -289,6 +289,7 @@ Smart Grid IDS/
 │   ├── config.py            # Pydantic Settings reading .env (hyperparameters, paths)
 │   ├── db.py                # Asynchronous SQLite database management via aiosqlite
 │   ├── schemas.py           # Pydantic models (GridRecord, DetectionResult, AlertRecord)
+│   ├── auth.py              # X-API-Key dependency (no-op when API_KEY is empty)
 │   ├── detector.py          # EnsembleDetector core (IsoForest + RF Regressor + TreeSHAP)
 │   ├── data_gen.py          # CSV data loader + synthetic empirical dataset generator
 │   └── routers/
@@ -388,10 +389,10 @@ python frontend/app.py
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `POST` | `/detect` | Classify single telemetry record; returns anomaly flag, severity, and SHAP |
+| `POST` | `/detect` | Classify single telemetry record; returns anomaly flag, severity, and SHAP (SHAP for alerts only) |
 | `POST` | `/detect/batch` | Evaluates array of records; returns batch summary and anomaly rate |
 | `POST` | `/train` | Retrains ensemble model on CSV or synthetic data and saves to disk |
-| `GET` | `/metrics` | Active model precision, recall, F1, accuracy, computed on the training rows (in-sample) |
+| `GET` | `/metrics` | Active model precision, recall, F1, accuracy on a held-out 30% split of the training data |
 | `GET` | `/health` | Service health status and trained model state |
 | `GET` | `/alerts` | Query logged alerts (`?limit=50&severity=CRITICAL`) |
 | `GET` | `/alerts/count` | Total number of recorded anomaly alerts |
@@ -470,6 +471,7 @@ services:
     environment:
       - API_BASE=http://backend:8000
       - NICEGUI_PORT=8080
+      - API_KEY=${API_KEY:-}
     depends_on:
       backend:
         condition: service_healthy
@@ -503,13 +505,13 @@ This system sits inside an electrical substation or utility operations network (
 | Threat Scenario | Vector / Impact | Mitigated Status | Mitigation Mechanism |
 |---|---|---|---|
 | **Adversarial Boundary Evasion** | Attacker crafts low-and-slow packet volume inside Isolation Forest boundary (`synthetic_overlap` recall drops to 0.40) | **Unmitigated (Open)** | Because $w_{IF}=0.6 \ge 0.5$, Isolation Forest alone decides the binary alert; RF residual only adjusts 4-tier severity among flagged alerts |
-| **Unauthenticated Retraining** | Anyone who can reach the API can trigger `POST /train` (CPU-bound, blocks the API). `/train` takes no data in the request; poisoning needs write access to `DATA_PATH` | **Unmitigated (Open)** | `API_KEY` exists in `config.py` but no route checks it yet. RobustScaler does not help (it has no effect on the IF) |
-| **Alert Log Tampering** | Attacker deletes or edits the local SQLite file (`DELETE /alerts/clear` and `POST /alerts/clear` are also unauthenticated) | **Unmitigated (Open)** | Export to an append-only SIEM / syslog / PostgreSQL is roadmap, not implemented |
-| **Denial-of-Service on the IDS Engine** | Flooding `/detect` exhausts CPU; each call runs inference synchronously inside an `async def` handler, so it blocks the event loop | **Unmitigated (Open)** | No rate limiting or worker offload in the code |
+| **Unauthenticated Retraining** | With `API_KEY` empty (default), anyone who can reach the API can trigger `POST /train` (CPU-bound). `/train` takes no data in the request; poisoning needs write access to `DATA_PATH` | **Open unless `API_KEY` is set** | `backend/auth.py` requires `X-API-Key` on `/train` when `API_KEY` is set. RobustScaler does not help (it has no effect on the IF) |
+| **Alert Log Tampering** | Attacker deletes or edits the local SQLite file (`DELETE /alerts/clear` and `POST /alerts/clear` are protected only if `API_KEY` is set) | **Unmitigated (Open)** | Export to an append-only SIEM / syslog / PostgreSQL is roadmap, not implemented |
+| **Denial-of-Service on the IDS Engine** | Flooding `/detect` exhausts CPU | **Partially mitigated** | Inference runs in a thread pool, so the event loop stays responsive; there is no rate limiting, so CPU can still be exhausted |
 
 ### Production Hardening Checklist
 
-1. **Enable API Key Authentication** (not implemented yet): `API_KEY` is read by `backend/config.py` but no route checks it. Add a `Security(api_key_header)` dependency to `/detect`, `/train` and `/alerts/clear`.
+1. **Enable API Key Authentication**: set `API_KEY` in `.env`. Every route except `/health` then requires an `X-API-Key` header (`/ws/stream` takes `?api_key=`). Empty means no auth (lab default).
 2. **Restrict CORS Domains**: CORS already allows only `CORS_ORIGINS` (default `http://localhost:8080`). Set it in `.env` to your frontend host.
 3. **Deploy Behind TLS Reverse Proxy**: Run Nginx or Traefik with mutual TLS (mTLS) to encrypt telemetry in transit.
 4. **Model Artifact Integrity Verification**: Verify SHA-256 checksums before deserializing pickle artifacts (`ensemble_detector.pkl`):
@@ -542,13 +544,13 @@ assert actual_hash == expected_hash, "Security Alert: Model artifact integrity v
 - **In-Sample RF Residual Threshold Over-Fires on Unseen Normal Traffic**: `rf_threshold` is calibrated as the 95th percentile of **in-sample** training residuals, which is too tight out-of-sample—causing `RF_alone` to flag roughly half of unseen normal rows (`FP = 459 / 855` on `synthetic_easy`).
 - **SHAP Explains the RF Residual, Not the Alert Decision**: `TreeExplainer` runs on the `RandomForestRegressor` predicting `Packet_Transmission_Rate_pps` from the other three features (`Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`), so it explains the packet-rate residual rather than the Isolation Forest alert decision.
 - **Vulnerability to Low-and-Slow / Overlapping Floods**: When attack distributions overlap normal traffic (`synthetic_overlap`, attack means $\approx 1.5\sigma$ above normal), recall drops from `1.00` to `0.40` (Precision `0.4615`, F1 `0.4286`), and non-volumetric stealth attacks (e.g., False Data Injection / FDIA) are not modeled.
-- **Unauthenticated Retraining Endpoint by Default**: `POST /train` and `/detect` have no authentication enabled out-of-the-box, leaving the retraining pipeline exposed to model poisoning unless deployed behind an API key (`SECURITY.md`).
+- **No Authentication by Default**: `API_KEY` is empty out of the box, so `/detect`, `/train` and `/alerts/clear` are open until you set it (`SECURITY.md`).
 - **Single-Host Database & Flow-Level Ingestion**: Uses local `aiosqlite` storage and pre-extracted flow statistics rather than distributed storage or raw Modbus/DNP3 deep packet inspection (DPI).
-- **Reported Metrics Are In-Sample**: `POST /train`, `GET /metrics` and the dashboard KPI cards score the model on its own training rows (see `in_sample_metrics_reported_by_train` in `results/ids_results.json`); only `eval_ids.py` reports held-out numbers.
+- **Reported Metrics Come From One 30% Split**: `POST /train`, `GET /metrics` and the dashboard KPI cards score a separate fit on 70% of the training data against the other 30% (see `train_reported_metrics` in `results/ids_results.json`). That is one split of one dataset, not an independent test; the served model is then refit on all rows.
 - **Contamination Equals the True Attack Rate**: `IsolationForest(contamination=0.05)` flags the lowest-scoring 5% of training rows by construction, and the synthetic data has exactly 5% attacks. The paper used `contamination='auto'`. With an unknown attack rate the numbers above would not hold.
 - **RF Residual Is Not a Flood Signal Here**: the RF is fitted on all rows, attacks included, and a flood moves all four features together, so the packet rate stays predictable. On held-out rows the mean residual is not higher for attacks (`rf_residual_mean_test` in `results/ids_results.json`).
 - **RobustScaler Has No Effect**: IF predictions are identical with RobustScaler, StandardScaler or no scaler (`scaler_check` in `results/ids_results.json`).
-- **Inference Blocks the Event Loop**: `predict_one` (SHAP on every row, normal ones too) and `POST /train` run synchronously inside `async def` handlers.
+- **No Rate Limiting**: inference runs in worker threads, so the event loop stays free, but nothing limits request volume.
 
 ### Development Roadmap
 
