@@ -184,7 +184,7 @@ def main():
                         robust_vs_standard_agree=float((sc_pred["robust"] == sc_pred["standard"]).mean()),
                         robust_vs_none_agree=float((sc_pred["robust"] == sc_pred["none"]).mean()))
     PAPER = {"Packet_Transmission_Rate_pps": (110.30, 44.93), "Data_Volume_KBps": (548.93, 228.36),
-             "Requests_per_SM": (22.97, 13.64), "Network_Latency_ms": (33.33, 16.23)}   # paper PDF p.7, whole dataset
+             "Requests_per_SM": (22.97, 13.64), "Network_Latency_ms": (33.33, 16.23)}   # paper summary statistics, whole dataset
     generator_vs_paper = {f: dict(paper_mean=PAPER[f][0], paper_std=PAPER[f][1],
                                   synth_mean=round(float(easy0[f].mean()), 2), synth_std=round(float(easy0[f].std()), 2))
                           for f in FEATURES}

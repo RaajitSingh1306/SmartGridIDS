@@ -147,21 +147,21 @@ This project directly builds upon and productionizes:
 
 ## 5. Tech Stack & Libraries
 
-| Library / Tool | Version | Purpose | Rationale |
+| Library / Tool | Minimum version (see `requirements.txt`) | Purpose | Rationale |
 |---|---|---|---|
-| **Python** | `>=3.11` | Core execution environment | Modern async runtimes, structural pattern matching, performance gains |
-| **FastAPI** | `^0.110.0` | Asynchronous REST & WebSocket backend | Native async/await support, OpenAPI auto-docs |
-| **scikit-learn** | `^1.4.0` | Core machine learning models | Robust implementations of `IsolationForest`, `RandomForestRegressor`, `RobustScaler` |
-| **SHAP** | `^0.44.0` | Explainable AI (XAI) | Exact $O(TLD^2)$ polynomial-time local attribution via `TreeExplainer` on the RF model |
-| **NiceGUI** | `^1.4.21` | Modern SOC dashboard frontend | Python-native reactive web UI combining Vue/Quasar components with zero JS build step |
-| **aiosqlite** | `^0.20.0` | Async SQLite database driver | Completely non-blocking database writes to prevent event-loop stalls under load |
-| **Pydantic / Settings**| `^2.0.0` | Type enforcement & schema validation | Strict JSON payload boundary validation and type-safe environment configuration |
-| **pandas** | `^2.2.0` | Telemetry processing & dataframes | Efficient matrix manipulations and CSV data handling |
-| **numpy** | `^1.26.0` | High-performance numerical computing | Array vectorization, synthetic telemetry distribution modeling, clipping |
-| **httpx** | `^0.27.0` | Async HTTP client for NiceGUI | Non-blocking inter-service communication between frontend and backend |
-| **websockets** | `^12.0` | Real-time network stream transport | Bi-directional streaming for telemetry simulation and live dashboard pushes |
-| **joblib** | `^1.3.0` | Ensemble model serialization | Fast binary persistence for complete estimator pipeline bundles |
-| **uvicorn** | `^0.29.0` | Production ASGI web server | High-throughput asynchronous server supporting HTTP/1.1 and WebSockets |
+| **Python** | `>=3.11` | Core execution environment | Async runtime and modern typing syntax used in the code |
+| **FastAPI** | `>=0.110.0` | Asynchronous REST & WebSocket backend | Native async/await support, OpenAPI auto-docs |
+| **scikit-learn** | `>=1.4.0` | Core machine learning models | Robust implementations of `IsolationForest`, `RandomForestRegressor`, `RobustScaler` |
+| **SHAP** | `>=0.44.0` | Explainable AI (XAI) | Exact $O(TLD^2)$ polynomial-time local attribution via `TreeExplainer` on the RF model |
+| **NiceGUI** | `>=1.4.21` | Modern SOC dashboard frontend | Python-native reactive web UI combining Vue/Quasar components with zero JS build step |
+| **aiosqlite** | `>=0.20.0` | Async SQLite database driver | Async access to the alert log from the async handlers (one connection per insert; not load-tested) |
+| **Pydantic / Settings**| `>=2.0.0` | Type enforcement & schema validation | Strict JSON payload boundary validation and type-safe environment configuration |
+| **pandas** | `>=2.2.0` | Telemetry processing & dataframes | Efficient matrix manipulations and CSV data handling |
+| **numpy** | `>=1.26.0` | High-performance numerical computing | Array vectorization, synthetic telemetry distribution modeling, clipping |
+| **httpx** | `>=0.27.0` | Async HTTP client for NiceGUI | Non-blocking inter-service communication between frontend and backend |
+| **websockets** | `>=12.0` | Real-time network stream transport | Server-push replay of telemetry to the dashboard |
+| **joblib** | `>=1.3.0` | Ensemble model serialization | Fast binary persistence for complete estimator pipeline bundles |
+| **uvicorn** | `>=0.29.0` | Production ASGI web server | ASGI server for HTTP/1.1 and WebSockets |
 
 ---
 
@@ -180,7 +180,7 @@ The system ingests 4 primary network flow telemetric attributes defining communi
 
 ### Synthetic Generator Parameters (stand-in, not calibrated to the paper)
 
-If the production CSV (`data/flooding_smart_grid_dataset.csv`) is not mounted, the system automatically falls back to an embedded generator ($N = 3{,}000$, $5\%$ attacks). The normal-class means below were copied from the paper's whole-dataset summary statistics (PDF p. 7), which already include the attack rows, so the generated data is wider than the paper's (compare `generator_vs_paper` in `results/ids_results.json`). It is a stand-in, not a reproduction:
+If the production CSV (`data/flooding_smart_grid_dataset.csv`) is not mounted, the system automatically falls back to an embedded generator ($N = 3{,}000$, $5\%$ attacks). The normal-class means below were copied from the paper's whole-dataset summary statistics (dataset section of the paper), which already include the attack rows, so the generated data is wider than the paper's (compare `generator_vs_paper` in `results/ids_results.json`). It is a stand-in, not a reproduction:
 
 $$\text{Normal Traffic} \sim \mathcal{N}\left(\mu = [110, 549, 23, 33], \sigma = [30, 150, 8, 10]\right)$$
 $$\text{Attack Traffic} \sim \mathcal{N}\left(\mu = [360, 1750, 92, 135], \sigma = [25, 80, 8, 10]\right)$$
@@ -282,7 +282,7 @@ Mean ± sd over seeds 0-9 (scikit-learn 1.9.1). Test set per seed: 900 rows, 45 
 - Baselines: `pps_95th_rule` flags packet rate above the train 95th percentile. `LogReg_supervised` and `RF_classifier_supervised` are trained **with labels**, which the Isolation Forest does not need. PR-AUC uses each model's continuous score; `Recall @ 5% alert budget` is the share of attacks among the highest-scoring 5% of test rows. The ensemble has only four score levels, so it has no ranking columns.
 - Reading the table: on `synthetic_easy` the one-line packet-rate rule matches the Isolation Forest, so that dataset cannot separate methods. On `synthetic_overlap` the Isolation Forest is only slightly ahead of the packet-rate rule and well behind the supervised baselines; its advantage is that it needs no labelled attacks. The RF residual alone is close to chance.
 - Single-record latency (`predict_one`): normal rows (no SHAP), attack rows (SHAP included) and the SHAP call alone, interleaved after a warm-up; see `latency` in `results/ids_results.json`. Machine-dependent; the file records the environment it ran in.
-- **Paper (ICICCD-2025, `Readme/Flooding Attack in Smart Grid.pdf` p. 10), not reproducible from this repo:** In the paper PDF itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95).
+- **Paper (ICICCD-2025), not reproducible from this repo (the paper file is not included):** In the paper itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95).
 
 ### Explainability scope
 
@@ -322,8 +322,7 @@ Smart Grid IDS/
 │   ├── test_smoke.py        # End-to-end pipeline test (train, predict, SHAP, DB)
 │   └── test_api.py          # Starlette TestClient REST API endpoint validation suite
 ├── Readme/                  # Research documentation & published paper assets
-│   ├── Flooding Attack in Smart Grid.pdf
-│   └── Flooding Attack in Smart Grid raajit.docx
+│   └── Flooding Attack in Smart Grid raajit.docx   # manuscript draft
 ├── Dockerfile               # Multi-stage Docker container (base, backend, frontend)
 ├── docker-compose.yml       # Production orchestration with healthchecks & volumes
 ├── Makefile                 # CLI helper tasks (make up, make down, make test)
@@ -454,8 +453,6 @@ One real response from this code (model trained by `POST /train` on the syntheti
 The system provides a production-grade multi-stage `Dockerfile` and `docker-compose.yml` orchestrating both the FastAPI backend and NiceGUI dashboard with automated healthchecks:
 
 ```yaml
-version: "3.9"
-
 services:
   backend:
     build:
