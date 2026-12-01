@@ -46,6 +46,14 @@ async def _pipeline(model_path):
     print("\n[SUCCESS] Pipeline and models validated!")
 
 
+def test_readme_results_block_matches_json():
+    import json
+    import eval_ids
+    out = json.load(open("results/ids_results.json", encoding="utf-8"))
+    readme = open("README.md", encoding="utf-8").read().replace("\r\n", "\n")
+    assert eval_ids.render_block(out) in readme, "README results table is stale: rerun python eval_ids.py"
+
+
 def test_predict_one_matches_vectorised_models():
     df = generate_synthetic(n=600, seed=1)
     det = EnsembleDetector(if_n_estimators=50, rf_n_estimators=50)

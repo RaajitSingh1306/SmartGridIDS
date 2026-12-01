@@ -9,7 +9,7 @@ Upgrades over the paper:
   - Ensemble vote (0.6 / 0.4 with threshold 0.5 reduces to the IF decision alone)
   - SHAP per alert (TreeExplainer on the RF; skipped for normal rows)
   - 4-level severity from composite IF score + RF residual magnitude
-  - RF residual threshold = percentile of in-sample residuals, recomputed on retrain
+  - RF residual threshold = percentile of out-of-bag residuals, recomputed on retrain
 """
 
 from __future__ import annotations
@@ -84,10 +84,11 @@ class EnsembleDetector:
             max_features="sqrt",
             random_state=42,
             n_jobs=-1,
+            oob_score=True,
         )
         self.rf_model.fit(X_rf, y)
-        y_hat = self.rf_model.predict(X_rf)
-        residuals = np.abs(y - y_hat)
+        # threshold from out-of-bag residuals: each row is scored only by trees that never saw it
+        residuals = np.abs(y - self.rf_model.oob_prediction_)
         self.rf_threshold = float(np.percentile(residuals, self.threshold_pct))
 
         # SHAP — fit once on training data (fast for TreeExplainer)
