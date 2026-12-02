@@ -34,6 +34,10 @@ models/saved/*.joblib
 !models/saved/.gitkeep
 !data/.gitkeep
 
+# Real datasets: never commit (download instructions in README section 6)
+data/*.csv
+data/raw/
+
 # IDEs & OS
 .vscode/
 .idea/

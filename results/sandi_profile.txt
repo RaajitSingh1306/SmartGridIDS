@@ -1,0 +1,40 @@
+
+== capture104-dosattack.pcap | 121.6 MB
+    packets=1241215 | UTC 2024-03-06 10:57:19 -> 2024-03-06 11:05:05 | windows(1s)=467 | hosts=14 | arp=52 non-tcp/other=585018
+    syn_only=0 syn_ack=0 rst=146299
+    pps   median=209.0 p95=30895.0 max=38229 | KB/s median=14.3 p95=1429.5 max=2045.3 | secs>20pkts=256 (54.8%)
+
+== capture104-floodattack.pcap | 0.9 MB
+    packets=10930 | UTC 2024-03-06 14:48:23 -> 2024-03-06 15:06:18 | windows(1s)=1075 | hosts=2 | arp=41 non-tcp/other=0
+    syn_only=100 syn_ack=20 rst=81
+    pps   median=6.0 p95=27.0 max=137 | KB/s median=0.4 p95=1.9 max=9.5 | secs>20pkts=172 (16.0%)
+
+== capture104-fuzzyattack.pcap | 1.0 MB
+    packets=12733 | UTC 2024-03-06 08:56:55 -> 2024-03-06 10:45:36 | windows(1s)=6522 | hosts=21 | arp=20 non-tcp/other=0
+    syn_only=939 syn_ack=939 rst=0
+    pps   median=0.0 p95=8.0 max=21 | KB/s median=0.0 p95=0.5 max=1.3 | secs>20pkts=3 (0.0%)
+
+== capture104-iec104starvationattack.pcap | 11.0 MB
+    packets=145509 | UTC 2024-03-06 10:45:51 -> 2024-03-06 10:54:46 | windows(1s)=536 | hosts=20 | arp=20 non-tcp/other=0
+    syn_only=2014 syn_ack=2014 rst=1996
+    pps   median=0.0 p95=994.0 max=6912 | KB/s median=0.0 p95=55.8 max=411.6 | secs>20pkts=247 (46.1%)
+
+== capture104-mitmattack.pcap | 0.3 MB
+    packets=4608 | UTC 2024-03-06 13:48:34 -> 2024-03-06 14:46:41 | windows(1s)=3487 | hosts=0 | arp=4304 non-tcp/other=304
+    syn_only=0 syn_ack=0 rst=0
+    pps   median=0.0 p95=2.0 max=99 | KB/s median=0.0 p95=0.1 max=4.2 | secs>20pkts=53 (1.5%)
+
+== capture104-ntpddosattack.pcap | 26.4 MB
+    packets=279625 | UTC 2024-03-06 13:36:31 -> 2024-03-06 13:43:30 | windows(1s)=420 | hosts=0 | arp=77 non-tcp/other=279548
+    syn_only=0 syn_ack=0 rst=0
+    pps   median=263.5 p95=1918.0 max=2158 | KB/s median=16.3 p95=168.6 max=189.7 | secs>20pkts=222 (52.9%)
+
+== capture104-portscanattack.pcap | 3.4 MB
+    packets=48790 | UTC 2024-03-06 11:06:04 -> 2024-03-06 11:32:11 | windows(1s)=1567 | hosts=21 | arp=290 non-tcp/other=723
+    syn_only=9180 syn_ack=249 rst=16033
+    pps   median=0.0 p95=39.0 max=2478 | KB/s median=0.0 p95=3.2 max=111.9 | secs>20pkts=88 (5.6%)
+
+== capture104-attackfree.pcap | 53.6 MB
+    packets=547585 | UTC 2024-06-12 20:15:14 -> 2024-06-12 20:23:42 | windows(1s)=508 | hosts=5 | arp=0 non-tcp/other=212
+    syn_only=0 syn_ack=0 rst=0
+    pps   median=1081.0 p95=1091.0 max=1099 | KB/s median=86.1 p95=91.3 max=98.3 | secs>20pkts=508 (100.0%)

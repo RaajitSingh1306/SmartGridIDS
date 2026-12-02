@@ -1,4 +1,6 @@
-> **NUMBER:** the ensemble's decisions are identical to Isolation Forest alone (0 of 900 test rows differ, on both synthetic datasets). The RF only affects severity and the SHAP text. All results below are on **SYNTHETIC** data, one seeded run (`python eval_ids.py` → `results/ids_results.json`).
+> **READ FIRST:** this repo has two separate evaluations. **Real data:** CIC-IDS-2017 flow traffic (a lab enterprise network, **not smart-grid traffic**), section 9, rerun with `python eval_cic.py`. **SYNTHETIC data:** the 4-feature generator that the API and dashboard still use, rerun with `python eval_ids.py`. The served model (`/detect`, `/train`, dashboard) is trained on the synthetic generator only, not on CIC-IDS-2017. On the synthetic data the ensemble's decisions are identical to Isolation Forest alone (0 of 900 test rows differ, on both synthetic datasets); the RF only affects severity and the SHAP text.
+>
+> **Status:** the real-data evaluation (section 9) is done and reproducible. **Not done:** the FastAPI service, `/train` and the dashboard still serve a model trained on the 4-feature synthetic generator, because CIC-IDS-2017 has 66 different flow features and the service schema was not changed. Retraining the service on real data is listed in the roadmap (section 16).
 
 # Smart Grid IDS — Hybrid ML Intrusion Detection & Real-Time Explainability Engine
 
@@ -27,7 +29,7 @@ An end-to-end cybersecurity intrusion detection system (IDS) engineered specific
 - [3. Research Paper → Production Upgrades](#3-research-paper--production-upgrades)
 - [4. System Architecture](#4-system-architecture)
 - [5. Tech Stack & Libraries](#5-tech-stack--libraries)
-- [6. Telemetry Data & Synthetic Engine](#6-telemetry-data--synthetic-engine)
+- [6. Telemetry Data: Real (CIC-IDS-2017) and Synthetic (Demo Engine)](#6-telemetry-data-real-cic-ids-2017-and-synthetic-demo-engine)
 - [7. Step-by-Step Pipeline](#7-step-by-step-pipeline)
 - [8. Problems Faced & How We Solved Them](#8-problems-faced--how-we-solved-them)
 - [9. Results & Evaluation](#9-results--evaluation)
@@ -165,7 +167,7 @@ This project directly builds upon and productionizes:
 
 ---
 
-## 6. Telemetry Data & Synthetic Engine
+## 6. Telemetry Data: Real (CIC-IDS-2017) and Synthetic (Demo Engine)
 
 ### Network Feature Definitions
 
@@ -177,6 +179,19 @@ The system ingests 4 primary network flow telemetric attributes defining communi
 | `Data_Volume_KBps` | Float | KB/second | $341.0 - 900.0$ | **$1500.0 - 1890.0$** (Volumetric pipe saturation) |
 | `Requests_per_SM` | Float | requests/meter | $8.0 - 60.0$ | **$70.0 - 104.0$** (Command buffer exhaustion) |
 | `Network_Latency_ms` | Float | milliseconds | $10.0 - 60.0$ | **$100.0 - 152.0$** (Severe queue buffer delays) |
+
+### Real data: CIC-IDS-2017 (not in this repo)
+
+The real-data evaluation (section 9) uses the CIC-IDS-2017 flow CSVs: real captured traffic from a lab enterprise network, **not smart-grid traffic**. DoS and DDoS flooding is used as a proxy for the flooding attacks in the paper. The CSVs are not committed (about 0.5 GB for the 3 files used).
+
+- **Download (always this copy):** https://www.kaggle.com/datasets/chethuhn/network-intrusion-dataset
+- **Where:** put the CSVs in `data/` under their original names. Used: `Monday-WorkingHours.pcap_ISCX.csv`, `Wednesday-workingHours.pcap_ISCX.csv`, `Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv`.
+- **Rerun:** `python -m backend.cic_data` (writes `results/data_report.json`: row counts, cleaning counts, file sizes and SHA-256), then `python eval_cic.py` (a few minutes; writes `results/cic_results.json`, `results/cic_results.csv` and the table in section 9).
+- **Data date range:** these CSVs have no timestamp column. The dataset documentation gives the capture week as 3-7 July 2017 (Monday benign, Wednesday DoS, Friday DDoS). This comes from the documentation, not from the rows.
+- **Cleaning** (`backend/cic_data.py`): exact duplicate rows removed; rows whose features repeat under a different label removed; `Fwd Header Length.1` (an exact copy), `Destination Port` (a shortcut to the attacked service) and 10 constant columns dropped; `inf` and impossible negative values set to missing and filled with the Monday training median (`Init_Win_bytes_*` keep their -1 "no window" value). Counts per file: `results/data_report.json`.
+- **No time-based row split:** with no timestamps, the split is by capture day: fit on Monday benign, test on Wednesday and Friday, each with its own same-day benign rows.
+
+**Checked and not used: SANDI-2024 (IEC 104 / IEC 61850 substation captures, Zenodo).** It is real lab-testbed traffic with a smart-grid protocol, and the dataset article gives CC BY-NC-SA 4.0 for the files (the Zenodo record page states no license). Its labels are file-level, and its attack-free IEC 104 capture was recorded on a different day (2024-06-12) from the attack captures (2024-03-06), at a very different packet rate. A detector trained on one and tested on the other would learn the capture session, not the attack. The profile is in `results/sandi_profile.txt` (made by `profile_pcap.py`). No number in this README comes from SANDI-2024.
 
 ### Synthetic Generator Parameters (stand-in, not calibrated to the paper)
 
@@ -253,7 +268,50 @@ flowchart TD
 
 ## 9. Results & Evaluation
 
-### Model Performance Metrics
+### Real-data results: CIC-IDS-2017 (flow-level DoS/DDoS as a flooding proxy)
+
+**Protocol:** Isolation Forest (200 trees) fitted on 70% of the cleaned Monday benign rows (at most 200,000 rows per fit); alert threshold = 99th percentile of the scores of the other 30% of Monday rows; tested on Wednesday (DoS) and Friday-Afternoon (DDoS), each with its own benign rows. Seeds 0-4 change the Monday split, the row subsamples and the model seeds. `IF_auto` is the same model with the default `contamination='auto'` cut-off. `pps_rule` flags `Flow Packets/s` above the 99th percentile of the held-out Monday rows. `RF_supervised_other_day` is a Random Forest trained **with labels on the other test day** (Wednesday to Friday, Friday to Wednesday), threshold 0.5: a cross-attack, cross-day baseline, not a same-day upper bound. The RobustScaler and the RF-residual path are not used here: neither changed an alert decision in the synthetic study.
+
+<!-- CIC-RESULTS:START (generated by eval_cic.py from results/cic_results.json; do not edit by hand) -->
+Mean ± sd over seeds 0-4 (scikit-learn 1.9.1). Alert threshold = 99th percentile of held-out Monday benign scores (target false-alarm rate 1%).
+
+| Test set | Model | FPR on same-day benign | Recall | Precision at 5% attack prevalence | ROC-AUC | PR-AUC |
+|---|---|---|---|---|---|---|
+| wednesday_DoS | IF_calibrated | 0.020 ± 0.001 | 0.698 ± 0.033 | 0.651 ± 0.008 | 0.928 ± 0.002 | 0.825 ± 0.007 |
+| wednesday_DoS | IF_auto | 0.092 ± 0.004 | 0.877 ± 0.001 | 0.335 ± 0.009 | 0.928 ± 0.002 | 0.825 ± 0.007 |
+| wednesday_DoS | pps_rule | 0.011 ± 0.000 | 0.001 ± 0.000 | 0.003 ± 0.000 | 0.117 ± 0.000 | 0.188 ± 0.000 |
+| wednesday_DoS | RF_supervised_other_day | 0.001 ± 0.000 | 0.001 ± 0.000 | 0.036 ± 0.005 | 0.965 ± 0.006 | 0.931 ± 0.009 |
+| friday_DDoS | IF_calibrated | 0.098 ± 0.001 | 0.148 ± 0.026 | 0.073 ± 0.012 | 0.679 ± 0.005 | 0.647 ± 0.003 |
+| friday_DDoS | IF_auto | 0.238 ± 0.002 | 0.635 ± 0.000 | 0.123 ± 0.001 | 0.679 ± 0.005 | 0.647 ± 0.003 |
+| friday_DDoS | pps_rule | 0.006 ± 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 | 0.333 ± 0.000 | 0.453 ± 0.000 |
+| friday_DDoS | RF_supervised_other_day | 0.001 ± 0.000 | 0.635 ± 0.001 | 0.977 ± 0.002 | 0.896 ± 0.047 | 0.922 ± 0.032 |
+
+Wednesday recall by attack type (IF_calibrated / IF_auto / pps_rule):
+
+| Attack | n (after dedup) | IF_calibrated | IF_auto | pps_rule |
+|---|---|---|---|---|
+| DoS GoldenEye | 10286 | 0.002 ± 0.002 | 0.657 ± 0.017 | 0.000 ± 0.000 |
+| DoS Hulk | 172802 | 0.774 ± 0.035 | 0.900 ± 0.000 | 0.001 ± 0.000 |
+| DoS Slowhttptest | 5228 | 0.049 ± 0.025 | 0.831 ± 0.005 | 0.000 ± 0.000 |
+| DoS slowloris | 5384 | 0.207 ± 0.110 | 0.586 ± 0.006 | 0.000 ± 0.000 |
+| Heartbleed | 11 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
+<!-- CIC-RESULTS:END -->
+
+**Reading the table** (re-check these lines after every rerun; they are written by hand):
+
+- Isolation Forest is calibrated to a 1% false-alarm rate on held-out Monday traffic, but its false-alarm rate on same-day benign traffic is above that on Wednesday and much higher on Friday: benign traffic shifts between days, so the 1% target is not met.
+- Recall depends on the attack type (Wednesday table): strongest on DoS Hulk, close to zero on GoldenEye, low on slowloris and Slowhttptest. Heartbleed has 11 rows, so it supports no conclusion.
+- The packet-rate rule scores below chance (ROC-AUC under 0.5): at flow level, flood flows do not have a higher `Flow Packets/s` than benign flows. This is consistent with a flood showing up as many flows rather than fast flows (not tested here). The paper's packet-rate premise does not carry over to these features.
+- On Friday DDoS, Isolation Forest ranks attacks much worse than on Wednesday DoS (lower ROC-AUC).
+- The supervised Random Forest ranks well (high ROC-AUC) but its 0.5 threshold gives near-zero recall in one direction: a threshold that does not transfer across attack types, not a ranking failure.
+- `IF_auto` and `IF_calibrated` are two operating points of the same model (same ROC-AUC): the default cut-off alerts on far more benign traffic.
+- "Precision at 5% attack prevalence" is computed from recall and false-alarm rate, not observed: the test files are about 32% (Wednesday) and 57% (Friday) attacks.
+- These numbers say nothing about smart-grid or AMI traffic: the features are generic TCP flow statistics.
+
+### Synthetic-data results (demo generator only, not evidence of real performance)
+
+<details>
+<summary>Show the synthetic-data table and notes (no number in this block describes real traffic)</summary>
 
 **All numbers: SYNTHETIC data (`backend/data_gen.py`), seeds 0-9, stratified 70/30 split per seed, every model fit on the train part only. Rerun: `python eval_ids.py` (rewrites `results/ids_results.json` / `.csv` and the table below). The JSON records Python and library versions and the UTC run time. Data date range: n/a, synthetic rows carry no timestamps.**
 The real ICICCD-2025 dataset is **not in this repo**, so these numbers say nothing about real smart-grid traffic.
@@ -282,7 +340,11 @@ Mean ± sd over seeds 0-9 (scikit-learn 1.9.1). Test set per seed: 900 rows, 45 
 - Baselines: `pps_95th_rule` flags packet rate above the train 95th percentile. `LogReg_supervised` and `RF_classifier_supervised` are trained **with labels**, which the Isolation Forest does not need. PR-AUC uses each model's continuous score; `Recall @ 5% alert budget` is the share of attacks among the highest-scoring 5% of test rows. The ensemble has only four score levels, so it has no ranking columns.
 - Reading the table: on `synthetic_easy` the one-line packet-rate rule matches the Isolation Forest, so that dataset cannot separate methods. On `synthetic_overlap` the Isolation Forest is only slightly ahead of the packet-rate rule and well behind the supervised baselines; its advantage is that it needs no labelled attacks. The RF residual alone is close to chance.
 - Single-record latency (`predict_one`): normal rows (no SHAP), attack rows (SHAP included) and the SHAP call alone, interleaved after a warm-up; see `latency` in `results/ids_results.json`. Machine-dependent; the file records the environment it ran in.
-- **Paper (ICICCD-2025), not reproducible from this repo (the paper file is not included):** In the paper itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95).
+</details>
+
+### Paper numbers vs this repo
+
+- **Paper (ICICCD-2025), not reproducible: its dataset file is not available (manuscript draft: `Readme/`):** In the paper itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95). The two reports list different supports (29 and 30 anomalies in 600 rows), so the two models were not scored on the same test rows. The manuscript also describes the RF threshold both as the 5% lowest absolute errors (method section) and as the 95th percentile (results section).
 
 ### Explainability scope
 
@@ -295,9 +357,15 @@ SHAP runs on the RF regressor that predicts `Packet_Transmission_Rate_pps` from 
 ```text
 Smart Grid IDS/
 ├── eval_ids.py              # Reproducible evaluation (seeds 0-9 -> results/ and the README results table)
+├── eval_cic.py              # Real-data evaluation on CIC-IDS-2017 (seeds 0-4 -> results/cic_* and the CIC table in section 9)
+├── profile_pcap.py          # Pcap profiler used for the SANDI-2024 check (no scapy)
 ├── results/
 │   ├── ids_results.json     # Seeded evaluation metrics & latency benchmark
-│   └── ids_results.csv      # Tabular evaluation summary
+│   ├── ids_results.csv      # Tabular evaluation summary (synthetic)
+│   ├── cic_results.json     # Real-data seeded evaluation (CIC-IDS-2017)
+│   ├── cic_results.csv      # Real-data per-seed rows
+│   ├── data_report.json     # Row counts, cleaning counts, file SHA-256
+│   └── sandi_profile.txt    # SANDI-2024 pcap profile (rejected as a benchmark)
 ├── backend/
 │   ├── main.py              # FastAPI app definition, CORS middleware, lifespan events
 │   ├── config.py            # Pydantic Settings reading .env (hyperparameters, paths)
@@ -306,6 +374,7 @@ Smart Grid IDS/
 │   ├── auth.py              # X-API-Key dependency (no-op when API_KEY is empty)
 │   ├── detector.py          # EnsembleDetector core (IsoForest + RF Regressor + TreeSHAP)
 │   ├── data_gen.py          # CSV data loader + synthetic empirical dataset generator
+│   ├── cic_data.py          # CIC-IDS-2017 loader and cleaner (real-data evaluation)
 │   └── routers/
 │       ├── detect.py        # POST /detect and POST /detect/batch endpoints
 │       ├── metrics.py       # POST /train, GET /metrics, and GET /health
@@ -550,7 +619,8 @@ assert actual_hash == expected_hash, "Security Alert: Model artifact integrity v
 
 ### Current Limitations & Known Weaknesses
 
-- **Synthetic Data Only (Real ICICCD-2025 CSV Not in Repo)**: All committed evaluations run on synthetic data (`backend/data_gen.py` and `eval_ids.py`). The default `synthetic_easy` dataset is linearly separable by construction (non-overlapping clipped intervals).
+- **Not smart-grid data, and the service is not trained on real data**: the real-data results use CIC-IDS-2017 flow statistics (generic TCP flows from a lab enterprise network) and say nothing about AMI or SCADA traffic. The FastAPI service, `/train` and the dashboard still use the 4-feature synthetic generator, which is linearly separable by construction (non-overlapping clipped intervals); the served model has not been evaluated on real data. SANDI-2024 (IEC 104) was checked and rejected (section 6).
+- **Alert threshold does not transfer across days**: a threshold set for a 1% false-alarm rate on Monday gives a higher false-alarm rate on Wednesday and Friday benign traffic (section 9).
 - **Ensemble Vote Collapses to Isolation Forest Alone**: Because $w_{IF} = 0.6 \ge 0.5$ and $w_{RF} = 0.4 < 0.5$, the rule $0.6 \cdot \text{IF} + 0.4 \cdot \text{RF} \ge 0.5$ triggers if and only if Isolation Forest predicts an anomaly (`0 of 900` test rows differ between `ensemble` and `IF_alone` on both datasets). The Random Forest only affects the 4-tier severity score and SHAP attribution.
 - **One Generator Family**: the ten seeds vary the sampling noise of one data generator, not the data-generating process. The spread in the results table is not a confidence interval for real traffic.
 - **SHAP Explains the RF Residual, Not the Alert Decision**: `TreeExplainer` runs on the `RandomForestRegressor` predicting `Packet_Transmission_Rate_pps` from the other three features (`Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`), so it explains the packet-rate residual rather than the Isolation Forest alert decision.
@@ -565,6 +635,7 @@ assert actual_hash == expected_hash, "Security Alert: Model artifact integrity v
 
 ### Development Roadmap
 
+- [ ] **Retrain the service on real data**: serve a model trained on CIC-IDS-2017's 66 flow features (or on a smart-grid capture such as SANDI-2024 once a session-matched benign baseline exists); this changes the `/detect` schema and the dashboard.
 - [ ] **False Data Injection (FDIA) Detection**: Extend model to detect subtle state-estimation manipulation and voltage spoofing attacks.
 - [ ] **Kafka Distributed Ingestion**: Stream millions of smart meter events per second via an Apache Kafka pipeline directly into worker inference pools.
 - [ ] **Distributed PostgreSQL / TimescaleDB Backend**: Support multi-substation telemetry aggregation with automated time-series retention policies.

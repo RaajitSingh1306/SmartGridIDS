@@ -1,0 +1,83 @@
+{
+  "dataset": "CIC-IDS-2017 (MachineLearningCVE-style CSVs, Kaggle copy)",
+  "source": "https://www.kaggle.com/datasets/chethuhn/network-intrusion-dataset",
+  "date_range": "no timestamp column in these CSVs; capture week 3-7 July 2017 per dataset documentation (not derived from the rows)",
+  "feature_columns_identical": true,
+  "n_features": 66,
+  "env": {
+    "python": "3.15.2",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "run_utc": "2026-12-01T06:54:26+00:00"
+  },
+  "files": {
+    "monday": {
+      "raw_rows": 529918,
+      "exact_dup_removed": 26935,
+      "label_conflict_rows_removed": 0,
+      "rows_after": 502983,
+      "labels_after": {
+        "BENIGN": 502983
+      },
+      "rows_with_nan_after_invalidation_by_label": {
+        "BENIGN": 868
+      },
+      "sentinel_min": {
+        "Init_Win_bytes_forward": -1.0,
+        "Init_Win_bytes_backward": -1.0
+      },
+      "file": "Monday-WorkingHours.pcap_ISCX.csv",
+      "bytes": 176927918,
+      "sha256": "852c4beb34eda186f32561fa79df7a0747e92e1a6535b01270820dd9ffe17f34"
+    },
+    "wednesday": {
+      "raw_rows": 692703,
+      "exact_dup_removed": 81909,
+      "label_conflict_rows_removed": 96,
+      "rows_after": 610698,
+      "labels_after": {
+        "BENIGN": 416987,
+        "DoS Hulk": 172802,
+        "DoS GoldenEye": 10286,
+        "DoS slowloris": 5384,
+        "DoS Slowhttptest": 5228,
+        "Heartbleed": 11
+      },
+      "rows_with_nan_after_invalidation_by_label": {
+        "BENIGN": 880,
+        "DoS Hulk": 160,
+        "DoS GoldenEye": 5,
+        "Heartbleed": 4
+      },
+      "sentinel_min": {
+        "Init_Win_bytes_forward": -1.0,
+        "Init_Win_bytes_backward": -1.0
+      },
+      "file": "Wednesday-workingHours.pcap_ISCX.csv",
+      "bytes": 225166395,
+      "sha256": "893c27dc968bf7a8adef1689f90be55ca4a4dc3088fb63d6ff247ac56856df2a"
+    },
+    "friday_ddos": {
+      "raw_rows": 225745,
+      "exact_dup_removed": 2633,
+      "label_conflict_rows_removed": 0,
+      "rows_after": 223112,
+      "labels_after": {
+        "DDoS": 128016,
+        "BENIGN": 95096
+      },
+      "rows_with_nan_after_invalidation_by_label": {
+        "BENIGN": 117,
+        "DDoS": 21
+      },
+      "sentinel_min": {
+        "Init_Win_bytes_forward": -1.0,
+        "Init_Win_bytes_backward": -1.0
+      },
+      "file": "Friday-WorkingHours-Afternoon-DDos.pcap_ISCX.csv",
+      "bytes": 77123859,
+      "sha256": "6ff1580f5f81c0ae28a26f7631721018577f5f7c5e0feac28b795fcfe7b411ee"
+    }
+  }
+}

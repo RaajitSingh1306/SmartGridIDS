@@ -13,6 +13,7 @@ def test_api_workflow(tmp_path, monkeypatch):
     # keep the real model file and alert DB untouched
     monkeypatch.setattr(settings, "model_dir", str(tmp_path / "models"))
     monkeypatch.setattr(db, "DB_PATH", str(tmp_path / "alerts.db"))
+    monkeypatch.setattr(settings, "api_key", "")  # test must not depend on a local .env
     with TestClient(app) as client:
         # 1. Health check before train
         res = client.get("/health")
