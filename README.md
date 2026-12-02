@@ -278,7 +278,7 @@ flowchart TD
 Mean ± sd over seeds 0-4 (scikit-learn 1.9.1). Alert threshold = 99th percentile of held-out Monday benign scores (target false-alarm rate 1%).
 
 | Test set | Model | FPR on same-day benign | Recall | Precision at 5% attack prevalence | ROC-AUC | PR-AUC |
-| --- | --- | --- | --- | --- | --- | --- |
+|---|---|---|---|---|---|---|
 | wednesday_DoS | IF_calibrated | 0.020 ± 0.001 | 0.698 ± 0.033 | 0.651 ± 0.008 | 0.928 ± 0.002 | 0.825 ± 0.007 |
 | wednesday_DoS | IF_auto | 0.092 ± 0.004 | 0.877 ± 0.001 | 0.335 ± 0.009 | 0.928 ± 0.002 | 0.825 ± 0.007 |
 | wednesday_DoS | pps_rule | 0.011 ± 0.000 | 0.001 ± 0.000 | 0.003 ± 0.000 | 0.117 ± 0.000 | 0.188 ± 0.000 |
@@ -291,7 +291,7 @@ Mean ± sd over seeds 0-4 (scikit-learn 1.9.1). Alert threshold = 99th percentil
 Wednesday recall by attack type (IF_calibrated / IF_auto / pps_rule):
 
 | Attack | n (after dedup) | IF_calibrated | IF_auto | pps_rule |
-| --- | --- | --- | --- | --- |
+|---|---|---|---|---|
 | DoS GoldenEye | 10286 | 0.002 ± 0.002 | 0.657 ± 0.017 | 0.000 ± 0.000 |
 | DoS Hulk | 172802 | 0.774 ± 0.035 | 0.900 ± 0.000 | 0.001 ± 0.000 |
 | DoS Slowhttptest | 5228 | 0.049 ± 0.025 | 0.831 ± 0.005 | 0.000 ± 0.000 |
@@ -322,7 +322,7 @@ The real ICICCD-2025 dataset is **not in this repo**, so these numbers say nothi
 Mean ± sd over seeds 0-9 (scikit-learn 1.9.1). Test set per seed: 900 rows, 45 attacks.
 
 | Dataset | Model | Precision | Recall | F1 | PR-AUC | Recall @ 5% alert budget |
-| --- | --- | --- | --- | --- | --- | --- |
+|---|---|---|---|---|---|---|
 | synthetic_easy (attack ranges do not overlap normal) | IF_alone | 0.983 ± 0.030 | 1.000 ± 0.000 | 0.991 ± 0.016 | 1.000 ± 0.000 | 0.998 ± 0.007 |
 | synthetic_easy (attack ranges do not overlap normal) | ensemble | 0.983 ± 0.030 | 1.000 ± 0.000 | 0.991 ± 0.016 | - | - |
 | synthetic_easy (attack ranges do not overlap normal) | RF_residual_alone | 0.040 ± 0.029 | 0.042 ± 0.032 | 0.041 ± 0.030 | 0.049 ± 0.005 | 0.042 ± 0.027 |
