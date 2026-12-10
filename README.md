@@ -347,7 +347,7 @@ Mean ± sd over seeds 0-9 (scikit-learn 1.9.1). Test set per seed: 900 rows, 45 
 
 ### Paper numbers vs this repo
 
-- **Paper (ICICCD-2025), not reproducible: its dataset file is not available (manuscript draft: `Readme/`):** In the paper itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95). The two reports list different supports (29 and 30 anomalies in 600 rows), so the two models were not scored on the same test rows. The manuscript also describes the RF threshold both as the 5% lowest absolute errors (method section) and as the 95th percentile (results section).
+- **Paper (ICICCD-2025), not reproducible: its dataset file is not available:** In the paper itself ($n_{\text{test}}=600$, 80/20 split), the `classification_report` shows Isolation Forest `Anomaly` class (support 29) achieved P 0.54 / R 1.00 / F1 0.70 (the paper's summary table quoted the 2-class weighted average: P 0.98 / R 0.96 / F1 0.96 / Acc 0.96), while the Random Forest residual `Anomaly` class (support 30) had P 0.00 / R 0.00 / F1 0.00 (weighted average: P 0.90 / R 0.95 / F1 0.93 / Acc 0.95). The two reports list different supports (29 and 30 anomalies in 600 rows), so the two models were not scored on the same test rows. The manuscript also describes the RF threshold both as the 5% lowest absolute errors (method section) and as the 95th percentile (results section).
 
 ### Explainability scope
 
@@ -393,8 +393,6 @@ Smart Grid IDS/
 ├── tests/
 │   ├── test_smoke.py        # End-to-end pipeline test (train, predict, SHAP, DB)
 │   └── test_api.py          # Starlette TestClient REST API endpoint validation suite
-├── Readme/                  # Research documentation & published paper assets
-│   └── Flooding Attack in Smart Grid raajit.docx   # manuscript draft
 ├── Dockerfile               # Multi-stage Docker container (base, backend, frontend)
 ├── docker-compose.yml       # Production orchestration with healthchecks & volumes
 ├── Makefile                 # CLI helper tasks (make up, make down, make test)
@@ -420,7 +418,7 @@ Smart Grid IDS/
 
 ```bash
 git clone https://github.com/RaajitSingh1306/SmartGridIDS.git
-cd "Smart Grid IDS"
+cd SmartGridIDS
 
 # Create virtual environment
 python -m venv .venv
@@ -613,10 +611,10 @@ assert actual_hash == expected_hash, "Security Alert: Model artifact integrity v
 
 ## 15. Connected Portfolio Projects
 
-- **[ThreatMind](https://github.com/RaajitSingh1306/ThreatMind)**: Flagship cybersecurity threat intelligence platform featuring 15-class network intrusion classification, autoencoder zero-day detection, and LangGraph multi-tool agents.
-- **[Credit Default Predictor](https://github.com/RaajitSingh1306/Credit-Default-Predictor)**: Production credit underwriting risk engine with expanding-window walk-forward validation and TreeSHAP explainability.
-- **[Volatility Intelligence Platform](https://github.com/RaajitSingh1306/volatility-intelligence-platform)**: Quantitative trading infrastructure applying machine learning regime classification to options volatility.
-- **[SEBI RAG Bot](https://github.com/RaajitSingh1306/sebi-rag-bot)**: Multi-agent regulatory compliance assistant covering financial directives and cybersecurity frameworks.
+- [ThreatMind](https://github.com/RaajitSingh1306/ThreatMind)
+- [Credit Default Predictor](https://github.com/RaajitSingh1306/Credit-Default-Predictor)
+- [Volatility Intelligence Platform](https://github.com/RaajitSingh1306/volatility-intelligence-platform)
+- [SEBI RAG Bot](https://github.com/RaajitSingh1306/sebi-rag-bot)
 
 ---
 
