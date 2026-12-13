@@ -397,7 +397,6 @@ Smart Grid IDS/
 ├── docker-compose.yml       # Production orchestration with healthchecks & volumes
 ├── Makefile                 # CLI helper tasks (make up, make down, make test)
 ├── requirements.txt         # Production Python package dependencies
-├── SECURITY.md              # Threat model, hardening guide, and model verification
 ├── .env.example             # Example environment configuration template
 └── README.md                # System documentation
 ```
@@ -589,15 +588,17 @@ This system sits inside an electrical substation or utility operations network (
 | --- | --- | --- | --- |
 | **Adversarial Boundary Evasion** | Attacker crafts low-and-slow packet volume inside Isolation Forest boundary (`synthetic_overlap` recall drops to 0.40) | **Unmitigated (Open)** | Because $w_{IF}=0.6 \ge 0.5$, Isolation Forest alone decides the binary alert; RF residual only adjusts 4-tier severity among flagged alerts |
 | **Unauthenticated Retraining** | With `API_KEY` empty (default), anyone who can reach the API can trigger `POST /train` (CPU-bound). `/train` takes no data in the request; poisoning needs write access to `DATA_PATH` | **Open unless `API_KEY` is set** | `backend/auth.py` requires `X-API-Key` on `/train` when `API_KEY` is set. RobustScaler does not help (it has no effect on the IF) |
-| **Alert Log Tampering** | Attacker deletes or edits the local SQLite file (`DELETE /alerts/clear` and `POST /alerts/clear` are protected only if `API_KEY` is set) | **Unmitigated (Open)** | Export to an append-only SIEM / syslog / PostgreSQL is roadmap, not implemented |
+| **Alert Log Tampering** | Attacker deletes or edits the local SQLite file (`DELETE /alerts/clear` and `POST /alerts/clear` are protected only if `API_KEY` is set) | **Unmitigated (Open)** | Local `models/alerts.db` is readable/writable by any process with filesystem access; export to an append-only SIEM / PostgreSQL is roadmap |
+| **Data Exfiltration via API** | Unauthenticated querying of raw traffic telemetry and alert history | **Open unless `API_KEY` is set** | Endpoints are open in lab mode by default; setting `API_KEY` gates all routes except `/health` |
 | **Denial-of-Service on the IDS Engine** | Flooding `/detect` exhausts CPU | **Partially mitigated** | Inference runs in a thread pool, so the event loop stays responsive; there is no rate limiting, so CPU can still be exhausted |
 
 ### Production Hardening Checklist
 
-1. **Enable API Key Authentication**: set `API_KEY` in `.env`. Every route except `/health` then requires an `X-API-Key` header (`/ws/stream` takes `?api_key=`). Empty means no auth (lab default).
-2. **Restrict CORS Domains**: CORS already allows only `CORS_ORIGINS` (default `http://localhost:8080`). Set it in `.env` to your frontend host.
-3. **Deploy Behind TLS Reverse Proxy**: Run Nginx or Traefik with mutual TLS (mTLS) to encrypt telemetry in transit.
-4. **Model Artifact Integrity Verification**: Verify SHA-256 checksums before deserializing pickle artifacts (`ensemble_detector.pkl`):
+1. **Enable API Key Authentication**: set `API_KEY` in `.env` (enforced by `backend/auth.py`). Every route except `/health` (`POST /train`, `/detect`, `/alerts`, etc.) then requires an `X-API-Key` header (`/ws/stream` takes `?api_key=`). Empty means air-gapped lab mode only (no auth).
+2. **Restrict CORS Domains**: CORS allows only `CORS_ORIGINS` (default `http://localhost:8080`). Set it in `.env` to your NiceGUI frontend host.
+3. **Deploy Behind TLS Reverse Proxy**: There is no built-in TLS; terminate TLS via Nginx or Traefik in front of port `8000` (e.g., `listen 443 ssl; location / { proxy_pass http://localhost:8000; }`).
+4. **Upgrade Storage for Multi-Instance / Audit Environments**: Swap `aiosqlite` (`models/alerts.db`) for `asyncpg` + PostgreSQL in `backend/db.py` when immutable audit logging or multi-replica serving is required.
+5. **Model Artifact Integrity Verification**: Never load `models/saved/ensemble_detector.pkl` (a Python pickle) from untrusted sources; verify SHA-256 checksums before deserializing:
 
 ```python
 import hashlib, pathlib
@@ -606,6 +607,10 @@ expected_hash = "<sha256 of your release artifact>"  # placeholder, not a real h
 actual_hash = hashlib.sha256(pathlib.Path("models/saved/ensemble_detector.pkl").read_bytes()).hexdigest()
 assert actual_hash == expected_hash, "Security Alert: Model artifact integrity verification failed!"
 ```
+
+### Reporting a Vulnerability
+
+Open a GitHub issue with the label `security`. For sensitive disclosures, contact the maintainer directly and do not publish exploit code before a patch is available.
 
 ---
 
@@ -628,7 +633,7 @@ assert actual_hash == expected_hash, "Security Alert: Model artifact integrity v
 - **One Generator Family**: the ten seeds vary the sampling noise of one data generator, not the data-generating process. The spread in the results table is not a confidence interval for real traffic.
 - **SHAP Explains the RF Residual, Not the Alert Decision**: `TreeExplainer` runs on the `RandomForestRegressor` predicting `Packet_Transmission_Rate_pps` from the other three features (`Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`), so it explains the packet-rate residual rather than the Isolation Forest alert decision.
 - **Vulnerability to Low-and-Slow / Overlapping Floods**: When attack distributions overlap normal traffic (`synthetic_overlap`, attack means $\approx 1.5\sigma$ above normal), recall drops sharply (see the `synthetic_overlap` rows in Results), and non-volumetric stealth attacks (e.g., False Data Injection / FDIA) are not modeled.
-- **No Authentication by Default**: `API_KEY` is empty out of the box, so `/detect`, `/train` and `/alerts/clear` are open until you set it (`SECURITY.md`).
+- **No Authentication by Default**: `API_KEY` is empty out of the box, so `/detect`, `/train` and `/alerts/clear` are open until you set it (Section 14).
 - **Single-Host Database & Flow-Level Ingestion**: Uses local `aiosqlite` storage and pre-extracted flow statistics rather than distributed storage or raw Modbus/DNP3 deep packet inspection (DPI).
 - **Reported Metrics Come From One 30% Split**: `POST /train`, `GET /metrics` and the dashboard KPI cards score a separate fit on 70% of the training data against the other 30% (see `train_reported_metrics` in `results/ids_results.json`). That is one split of one dataset, not an independent test; the served model is then refit on all rows.
 - **Contamination Equals the True Attack Rate**: `IsolationForest(contamination=0.05)` flags the lowest-scoring 5% of training rows by construction, and the synthetic data has exactly 5% attacks. The paper used `contamination='auto'`. With an unknown attack rate the numbers above would not hold.
