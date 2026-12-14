@@ -63,12 +63,11 @@ def run_one(df, name, seed):
     d = EnsembleDetector(); d.train(tr)                        # fit on train only
     lab = te.Anomaly.values.astype(int); ytr = tr.Anomaly.values.astype(int)
     X = te[FEATURES].values.astype(float); Xs = d.scaler.transform(X)
-    Xr = te[RF_FEATURES].values.astype(float); y_rf = te[RF_TARGET].values
-    s_if = -d.if_model.score_samples(Xs)
+    fused, if_raw, res = d.score_arrays(X)
+    s_if = -if_raw
     if_p = (d.if_model.predict(Xs) == -1).astype(int)
-    res = np.abs(y_rf - d.rf_model.predict(Xr))
     rf_p = (res > d.rf_threshold).astype(int)
-    ens = (d.if_weight * if_p + d.rf_weight * rf_p >= 0.5).astype(int)
+    ens = (fused >= d.fusion_threshold).astype(int)
     thr_pps = np.percentile(tr[RF_TARGET].values, 95)          # univariate rule baseline
     s_pps = te[RF_TARGET].values.astype(float)
     sc = StandardScaler().fit(tr[FEATURES].values.astype(float))
@@ -76,8 +75,7 @@ def run_one(df, name, seed):
     s_lr = lr.predict_proba(sc.transform(X))[:, 1]
     rfc = RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=-1).fit(tr[FEATURES].values.astype(float), ytr)
     s_rfc = rfc.predict_proba(X)[:, 1]
-    nan = dict(pr_auc=np.nan, recall_at_budget=np.nan)         # ensemble has 4 score levels: no ranking metric
-    cases = (("IF_alone", if_p, rank_metrics(lab, s_if)), ("ensemble", ens, nan),
+    cases = (("IF_alone", if_p, rank_metrics(lab, s_if)), ("ensemble", ens, rank_metrics(lab, fused)),
              ("RF_residual_alone", rf_p, rank_metrics(lab, res)),
              ("pps_95th_rule", (s_pps > thr_pps).astype(int), rank_metrics(lab, s_pps)),
              ("LogReg_supervised", (s_lr >= 0.5).astype(int), rank_metrics(lab, s_lr)),
@@ -165,10 +163,10 @@ def main():
         for rn, ra in zip(norm_recs, att_recs):
             t = time.perf_counter(); lat_d.predict_one(rn); t_norm.append((time.perf_counter() - t) * 1e3)
             t = time.perf_counter(); lat_d.predict_one(ra); t_att.append((time.perf_counter() - t) * 1e3)
-    xr = lat_te[RF_FEATURES].values.astype(float)[:100]
+    xs = lat_d.scaler.transform(lat_te[FEATURES].values.astype(float)[:100])
     t_shap = []
     for i in range(100):
-        t = time.perf_counter(); lat_d.shap_explainer.shap_values(xr[i:i+1], check_additivity=False); t_shap.append((time.perf_counter() - t) * 1e3)
+        t = time.perf_counter(); lat_d.shap_explainer.shap_values(xs[i:i+1], check_additivity=False); t_shap.append((time.perf_counter() - t) * 1e3)
     q = lambda a, p: round(float(np.percentile(a, p)), 2)
     lat = dict(predict_one_normal_ms_median=q(t_norm, 50), predict_one_normal_ms_p95=q(t_norm, 95),
                predict_one_attack_ms_median=q(t_att, 50), predict_one_attack_ms_p95=q(t_att, 95),
@@ -212,5 +210,23 @@ def main():
     print(render_block(out)); print(diffs); print(lat); print(update_readme(out))
 
 
+def check_sync() -> int:
+    out = json.loads(Path("results/ids_results.json").read_text(encoding="utf-8"))
+    readme = Path("README.md").read_text(encoding="utf-8").replace("\r\n", "\n")
+    if render_block(out) not in readme:
+        print("FAIL: README.md results table does not match results/ids_results.json")
+        return 1
+    if Path("results/cic_results.json").exists():
+        import eval_cic
+        cic = json.loads(Path("results/cic_results.json").read_text(encoding="utf-8"))
+        if hasattr(eval_cic, "render_block") and eval_cic.render_block(cic) not in readme:
+            print("FAIL: README.md CIC-IDS-2017 table does not match results/cic_results.json")
+            return 1
+    print("PASS: Smart Grid IDS README tables match saved results JSON.")
+    return 0
+
+
 if __name__ == "__main__":
+    if "--check" in sys.argv:
+        sys.exit(check_sync())
     main()

@@ -54,10 +54,6 @@ async def delete(path: str) -> dict:
         return r.json()
 
 
-# ── Shared state ──────────────────────────────────────────────────────────────
-_sim_task: asyncio.Task | None = None
-
-
 # ── Pages ─────────────────────────────────────────────────────────────────────
 
 @ui.page("/")
@@ -125,6 +121,8 @@ async def _dashboard():
             </q-td>
         """)
 
+    status_banner = ui.label("").classes("px-4 text-xs text-red-600 font-mono")
+
     async def refresh():
         try:
             m = await get("/metrics")
@@ -138,15 +136,15 @@ async def _dashboard():
             lbl_total.set_text(str(cnt["count"]))
 
             rows = await get("/alerts?limit=20")
-            # Truncate timestamp for display
             for r in rows:
                 r["timestamp"] = r["timestamp"][:19].replace("T", " ")
                 r["packet_rate"] = f"{r['packet_rate']:.1f}"
                 r["latency_ms"]  = f"{r['latency_ms']:.1f}"
             tbl.rows = rows
             tbl.update()
-        except Exception:
-            pass
+            status_banner.set_text("")
+        except Exception as exc:
+            status_banner.set_text(f"API poll error: {exc}")
 
     ui.timer(2.0, refresh)
     await refresh()
@@ -155,7 +153,8 @@ async def _dashboard():
 # ── Simulation tab ────────────────────────────────────────────────────────────
 
 async def _simulation():
-    global _sim_task
+    # Per-client simulation state (isolated per browser session)
+    client_sim: dict[str, asyncio.Task | None] = {"task": None}
 
     ui.label("Replay Dataset via WebSocket").classes("text-lg font-semibold p-4")
     ui.markdown(
@@ -177,7 +176,8 @@ async def _simulation():
             url = f"{WS}?delay_ms={int(delay.value)}&api_key={API_KEY}"
             async with websockets.connect(url) as ws:
                 async for msg in ws:
-                    if _sim_task and _sim_task.cancelled():
+                    cur = client_sim["task"]
+                    if cur and cur.cancelled():
                         break
                     data = json.loads(msg)
                     if "error" in data:
@@ -192,23 +192,26 @@ async def _simulation():
                     pps  = data.get("Packet_Transmission_Rate_pps", 0)
                     feed_log.push(
                         f"{flag} [{sev:8}] pps={pps:6.1f}  "
-                        f"score={data['ensemble_score']:.2f}  top={feat}"
+                        f"score={data['ensemble_score']:.3f}  top={feat}"
                     )
+        except asyncio.CancelledError:
+            raise
         except Exception as e:
             feed_log.push(f"Connection error: {e}")
 
     def start():
-        global _sim_task
-        if _sim_task and not _sim_task.done():
+        cur = client_sim["task"]
+        if cur and not cur.done():
             return
-        _sim_task = asyncio.ensure_future(run_sim())
+        client_sim["task"] = asyncio.create_task(run_sim())
 
     def stop():
-        global _sim_task
-        if _sim_task:
-            _sim_task.cancel()
+        cur = client_sim["task"]
+        if cur and not cur.done():
+            cur.cancel()
             feed_log.push("── stopped ──")
 
+    ui.context.client.on_disconnect(stop)
     btn_start.on_click(start)
     btn_stop.on_click(stop)
 
@@ -276,8 +279,8 @@ async def _model_panel():
 | 2 | IsolationForest (200 trees) | Unsupervised path-length scoring |
 | 3 | RandomForestRegressor (200 trees) | Predict packet rate; flag residuals |
 | 4 | Threshold (95th percentile) | Calibrate RF outlier cut-off |
-| 5 | SHAP TreeExplainer | Per-alert feature attribution |
-| 6 | Weighted vote (0.6·IF + 0.4·RF) | Final anomaly / normal decision |
+| 5 | SHAP TreeExplainer (`if_model`) | Per-alert 4-feature isolation attribution |
+| 6 | Quantile Score Fusion (`0.6·q_IF + 0.4·q_RF`) | Calibrated continuous anomaly decision |
 | 7 | Severity scorer | LOW / MEDIUM / HIGH / CRITICAL |
     """).classes("px-4")
 

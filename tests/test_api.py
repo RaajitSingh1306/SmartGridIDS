@@ -90,6 +90,11 @@ def test_api_workflow(tmp_path, monkeypatch):
         assert res.status_code == 200
         assert res.json()["count"] == 0
 
+        # 11. Batch size cap (> 5000 rejected with 413)
+        oversize = [normal_record] * 5001
+        res = client.post("/detect/batch", json=oversize)
+        assert res.status_code == 413
+
         print("\n[SUCCESS] All API endpoints validated successfully!")
 
 def test_api_key_enforced(tmp_path, monkeypatch):

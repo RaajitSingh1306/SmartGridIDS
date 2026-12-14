@@ -18,15 +18,15 @@
     "pandas": "3.1.1",
     "scikit_learn": "1.9.1",
     "shap": "0.54.1",
-    "run_utc": "2026-12-01T03:25:28+00:00"
+    "run_utc": "2026-12-13T15:57:28+00:00"
   },
   "data": "SYNTHETIC (backend/data_gen.py, n=3000, 5% attacks); overlap variant = eval_ids.hard_variant",
   "data_date_range": "n/a (synthetic rows have no timestamps)",
   "split": "per seed: stratified 70/30, every model fit on the train part only",
   "alert_budget_fraction": 0.05,
   "ensemble_rows_differing_from_IF_alone_total_over_seeds": {
-    "synthetic_easy": 0,
-    "synthetic_overlap": 0
+    "synthetic_easy": 8,
+    "synthetic_overlap": 325
   },
   "train_reported_metrics": {
     "synthetic_easy": {
@@ -36,10 +36,10 @@
       "accuracy": 1.0
     },
     "synthetic_overlap": {
-      "precision": 0.5172,
-      "recall": 0.4839,
+      "precision": 0.4848,
+      "recall": 0.5161,
       "f1": 0.5,
-      "accuracy": 0.9524
+      "accuracy": 0.9492
     }
   },
   "scaler_check": {
@@ -75,19 +75,19 @@
     }
   },
   "rf_residual_mean_test": {
-    "normal": 23.8,
-    "attack": 21.75,
-    "rf_threshold": 53.71,
+    "normal": 23.84,
+    "attack": 246.63,
+    "rf_threshold": 105.77,
     "mean_over_seeds": 10
   },
   "latency_model": "synthetic_easy, first seed",
   "latency": {
-    "predict_one_normal_ms_median": 13.45,
-    "predict_one_normal_ms_p95": 14.14,
-    "predict_one_attack_ms_median": 27.07,
-    "predict_one_attack_ms_p95": 28.57,
-    "shap_ms_median": 15.27,
-    "shap_ms_p95": 16.03,
+    "predict_one_normal_ms_median": 41.41,
+    "predict_one_normal_ms_p95": 48.08,
+    "predict_one_attack_ms_median": 43.31,
+    "predict_one_attack_ms_p95": 49.8,
+    "shap_ms_median": 2.33,
+    "shap_ms_p95": 4.12,
     "n_per_group": 135
   },
   "summary": {
@@ -120,54 +120,54 @@
       },
       "ensemble": {
         "precision": {
-          "mean": 0.9834,
-          "sd": 0.0303
+          "mean": 0.9913,
+          "sd": 0.0112
         },
         "recall": {
           "mean": 1.0,
           "sd": 0.0
         },
         "f1": {
-          "mean": 0.9914,
-          "sd": 0.0158
+          "mean": 0.9956,
+          "sd": 0.0057
         },
         "pr_auc": {
-          "mean": null,
-          "sd": null
+          "mean": 1.0,
+          "sd": 0.0
         },
         "recall_at_budget": {
-          "mean": null,
-          "sd": null
+          "mean": 1.0,
+          "sd": 0.0
         },
         "fp": {
-          "mean": 0.8,
-          "sd": 1.4757
+          "mean": 0.4,
+          "sd": 0.5164
         }
       },
       "RF_residual_alone": {
         "precision": {
-          "mean": 0.0402,
-          "sd": 0.0288
+          "mean": 0.9978,
+          "sd": 0.0069
         },
         "recall": {
-          "mean": 0.0422,
-          "sd": 0.0322
+          "mean": 1.0,
+          "sd": 0.0
         },
         "f1": {
-          "mean": 0.0411,
-          "sd": 0.0304
+          "mean": 0.9989,
+          "sd": 0.0035
         },
         "pr_auc": {
-          "mean": 0.0487,
-          "sd": 0.0055
+          "mean": 1.0,
+          "sd": 0.0
         },
         "recall_at_budget": {
-          "mean": 0.0422,
-          "sd": 0.0266
+          "mean": 1.0,
+          "sd": 0.0
         },
         "fp": {
-          "mean": 43.6,
-          "sd": 4.4771
+          "mean": 0.1,
+          "sd": 0.3162
         }
       },
       "pps_95th_rule": {
@@ -278,54 +278,54 @@
       },
       "ensemble": {
         "precision": {
-          "mean": 0.4366,
-          "sd": 0.0779
+          "mean": 0.3914,
+          "sd": 0.0778
         },
         "recall": {
-          "mean": 0.4444,
-          "sd": 0.0838
+          "mean": 0.38,
+          "sd": 0.1071
         },
         "f1": {
-          "mean": 0.4387,
-          "sd": 0.0737
+          "mean": 0.3835,
+          "sd": 0.0884
         },
         "pr_auc": {
-          "mean": null,
-          "sd": null
+          "mean": 0.3484,
+          "sd": 0.0702
         },
         "recall_at_budget": {
-          "mean": null,
-          "sd": null
+          "mean": 0.38,
+          "sd": 0.0828
         },
         "fp": {
-          "mean": 26.1,
-          "sd": 5.4863
+          "mean": 26.3,
+          "sd": 4.4734
         }
       },
       "RF_residual_alone": {
         "precision": {
-          "mean": 0.15,
-          "sd": 0.0442
+          "mean": 0.1812,
+          "sd": 0.0557
         },
         "recall": {
-          "mean": 0.1489,
-          "sd": 0.0524
+          "mean": 0.1889,
+          "sd": 0.0735
         },
         "f1": {
-          "mean": 0.1491,
-          "sd": 0.0478
+          "mean": 0.1846,
+          "sd": 0.064
         },
         "pr_auc": {
-          "mean": 0.1227,
-          "sd": 0.0341
+          "mean": 0.154,
+          "sd": 0.0475
         },
         "recall_at_budget": {
-          "mean": 0.1511,
-          "sd": 0.0466
+          "mean": 0.1889,
+          "sd": 0.0689
         },
         "fp": {
-          "mean": 37.7,
-          "sd": 4.3982
+          "mean": 37.4,
+          "sd": 2.4585
         }
       },
       "pps_95th_rule": {
@@ -440,8 +440,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 0,
@@ -449,16 +449,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0682,
-      "recall": 0.0667,
-      "f1": 0.0674,
-      "accuracy": 0.9078,
-      "tp": 3,
-      "fp": 41,
-      "fn": 42,
-      "tn": 814,
-      "pr_auc": 0.0597,
-      "recall_at_budget": 0.0667
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 0,
@@ -534,16 +534,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.4815,
-      "recall": 0.5778,
-      "f1": 0.5253,
-      "accuracy": 0.9478,
-      "tp": 26,
-      "fp": 28,
-      "fn": 19,
-      "tn": 827,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.4898,
+      "recall": 0.5333,
+      "f1": 0.5106,
+      "accuracy": 0.9489,
+      "tp": 24,
+      "fp": 25,
+      "fn": 21,
+      "tn": 830,
+      "pr_auc": 0.4593,
+      "recall_at_budget": 0.4889
     },
     {
       "seed": 0,
@@ -551,16 +551,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.2157,
-      "recall": 0.2444,
-      "f1": 0.2292,
-      "accuracy": 0.9178,
-      "tp": 11,
-      "fp": 40,
-      "fn": 34,
-      "tn": 815,
-      "pr_auc": 0.1593,
-      "recall_at_budget": 0.2222
+      "precision": 0.2885,
+      "recall": 0.3333,
+      "f1": 0.3093,
+      "accuracy": 0.9256,
+      "tp": 15,
+      "fp": 37,
+      "fn": 30,
+      "tn": 818,
+      "pr_auc": 0.2207,
+      "recall_at_budget": 0.3333
     },
     {
       "seed": 0,
@@ -644,8 +644,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 1,
@@ -653,16 +653,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0286,
-      "recall": 0.0222,
-      "f1": 0.025,
-      "accuracy": 0.9133,
-      "tp": 1,
-      "fp": 34,
-      "fn": 44,
-      "tn": 821,
-      "pr_auc": 0.0423,
-      "recall_at_budget": 0.0444
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 1,
@@ -738,16 +738,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.3721,
-      "recall": 0.3556,
-      "f1": 0.3636,
-      "accuracy": 0.9378,
-      "tp": 16,
-      "fp": 27,
-      "fn": 29,
-      "tn": 828,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.2558,
+      "recall": 0.2444,
+      "f1": 0.25,
+      "accuracy": 0.9267,
+      "tp": 11,
+      "fp": 32,
+      "fn": 34,
+      "tn": 823,
+      "pr_auc": 0.2482,
+      "recall_at_budget": 0.2444
     },
     {
       "seed": 1,
@@ -755,16 +755,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0962,
-      "recall": 0.1111,
-      "f1": 0.1031,
-      "accuracy": 0.9033,
-      "tp": 5,
-      "fp": 47,
-      "fn": 40,
-      "tn": 808,
-      "pr_auc": 0.0866,
-      "recall_at_budget": 0.1111
+      "precision": 0.1667,
+      "recall": 0.1778,
+      "f1": 0.172,
+      "accuracy": 0.9144,
+      "tp": 8,
+      "fp": 40,
+      "fn": 37,
+      "tn": 815,
+      "pr_auc": 0.1195,
+      "recall_at_budget": 0.1778
     },
     {
       "seed": 1,
@@ -848,8 +848,8 @@
       "fp": 1,
       "fn": 0,
       "tn": 854,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 2,
@@ -857,16 +857,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0625,
-      "recall": 0.0667,
-      "f1": 0.0645,
-      "accuracy": 0.9033,
-      "tp": 3,
-      "fp": 45,
-      "fn": 42,
-      "tn": 810,
-      "pr_auc": 0.0469,
-      "recall_at_budget": 0.0667
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 2,
@@ -942,16 +942,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.3191,
-      "recall": 0.3333,
-      "f1": 0.3261,
-      "accuracy": 0.9311,
-      "tp": 15,
-      "fp": 32,
-      "fn": 30,
-      "tn": 823,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.4,
+      "recall": 0.3556,
+      "f1": 0.3765,
+      "accuracy": 0.9411,
+      "tp": 16,
+      "fp": 24,
+      "fn": 29,
+      "tn": 831,
+      "pr_auc": 0.3249,
+      "recall_at_budget": 0.3556
     },
     {
       "seed": 2,
@@ -959,15 +959,15 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.1316,
-      "recall": 0.1111,
-      "f1": 0.1205,
-      "accuracy": 0.9189,
-      "tp": 5,
-      "fp": 33,
-      "fn": 40,
-      "tn": 822,
-      "pr_auc": 0.1292,
+      "precision": 0.1458,
+      "recall": 0.1556,
+      "f1": 0.1505,
+      "accuracy": 0.9122,
+      "tp": 7,
+      "fp": 41,
+      "fn": 38,
+      "tn": 814,
+      "pr_auc": 0.1698,
       "recall_at_budget": 0.1333
     },
     {
@@ -1044,6 +1044,23 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
+      "precision": 0.9783,
+      "recall": 1.0,
+      "f1": 0.989,
+      "accuracy": 0.9989,
+      "tp": 45,
+      "fp": 1,
+      "fn": 0,
+      "tn": 854,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
+    },
+    {
+      "seed": 3,
+      "dataset": "synthetic_easy",
+      "model": "RF_residual_alone",
+      "n_test": 900,
+      "n_attacks": 45,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
@@ -1052,25 +1069,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
-    },
-    {
-      "seed": 3,
-      "dataset": "synthetic_easy",
-      "model": "RF_residual_alone",
-      "n_test": 900,
-      "n_attacks": 45,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "accuracy": 0.9044,
-      "tp": 0,
-      "fp": 41,
-      "fn": 45,
-      "tn": 814,
-      "pr_auc": 0.0475,
-      "recall_at_budget": 0.0
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 3,
@@ -1146,16 +1146,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.5854,
-      "recall": 0.5333,
-      "f1": 0.5581,
-      "accuracy": 0.9578,
-      "tp": 24,
-      "fp": 17,
-      "fn": 21,
-      "tn": 838,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.4894,
+      "recall": 0.5111,
+      "f1": 0.5,
+      "accuracy": 0.9489,
+      "tp": 23,
+      "fp": 24,
+      "fn": 22,
+      "tn": 831,
+      "pr_auc": 0.4626,
+      "recall_at_budget": 0.5111
     },
     {
       "seed": 3,
@@ -1163,16 +1163,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.1364,
-      "recall": 0.1333,
-      "f1": 0.1348,
-      "accuracy": 0.9144,
-      "tp": 6,
-      "fp": 38,
-      "fn": 39,
-      "tn": 817,
-      "pr_auc": 0.1255,
-      "recall_at_budget": 0.1333
+      "precision": 0.2308,
+      "recall": 0.2667,
+      "f1": 0.2474,
+      "accuracy": 0.9189,
+      "tp": 12,
+      "fp": 40,
+      "fn": 33,
+      "tn": 815,
+      "pr_auc": 0.1822,
+      "recall_at_budget": 0.2444
     },
     {
       "seed": 3,
@@ -1256,8 +1256,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 4,
@@ -1265,16 +1265,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0577,
-      "recall": 0.0667,
-      "f1": 0.0619,
-      "accuracy": 0.8989,
-      "tp": 3,
-      "fp": 49,
-      "fn": 42,
-      "tn": 806,
-      "pr_auc": 0.0489,
-      "recall_at_budget": 0.0667
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 4,
@@ -1350,16 +1350,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.3958,
-      "recall": 0.4222,
-      "f1": 0.4086,
-      "accuracy": 0.9389,
-      "tp": 19,
+      "precision": 0.275,
+      "recall": 0.2444,
+      "f1": 0.2588,
+      "accuracy": 0.93,
+      "tp": 11,
       "fp": 29,
-      "fn": 26,
+      "fn": 34,
       "tn": 826,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 0.2701,
+      "recall_at_budget": 0.2889
     },
     {
       "seed": 4,
@@ -1367,16 +1367,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.1087,
-      "recall": 0.1111,
-      "f1": 0.1099,
-      "accuracy": 0.91,
-      "tp": 5,
-      "fp": 41,
-      "fn": 40,
-      "tn": 814,
-      "pr_auc": 0.077,
-      "recall_at_budget": 0.1111
+      "precision": 0.0976,
+      "recall": 0.0889,
+      "f1": 0.093,
+      "accuracy": 0.9133,
+      "tp": 4,
+      "fp": 37,
+      "fn": 41,
+      "tn": 818,
+      "pr_auc": 0.0816,
+      "recall_at_budget": 0.0889
     },
     {
       "seed": 4,
@@ -1452,6 +1452,23 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
+      "precision": 0.9783,
+      "recall": 1.0,
+      "f1": 0.989,
+      "accuracy": 0.9989,
+      "tp": 45,
+      "fp": 1,
+      "fn": 0,
+      "tn": 854,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
+    },
+    {
+      "seed": 5,
+      "dataset": "synthetic_easy",
+      "model": "RF_residual_alone",
+      "n_test": 900,
+      "n_attacks": 45,
       "precision": 1.0,
       "recall": 1.0,
       "f1": 1.0,
@@ -1460,25 +1477,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
-    },
-    {
-      "seed": 5,
-      "dataset": "synthetic_easy",
-      "model": "RF_residual_alone",
-      "n_test": 900,
-      "n_attacks": 45,
-      "precision": 0.0222,
-      "recall": 0.0222,
-      "f1": 0.0222,
-      "accuracy": 0.9022,
-      "tp": 1,
-      "fp": 44,
-      "fn": 44,
-      "tn": 811,
-      "pr_auc": 0.0504,
-      "recall_at_budget": 0.0222
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 5,
@@ -1554,16 +1554,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.4464,
-      "recall": 0.5556,
-      "f1": 0.495,
-      "accuracy": 0.9433,
-      "tp": 25,
-      "fp": 31,
-      "fn": 20,
-      "tn": 824,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.4,
+      "recall": 0.4444,
+      "f1": 0.4211,
+      "accuracy": 0.9389,
+      "tp": 20,
+      "fp": 30,
+      "fn": 25,
+      "tn": 825,
+      "pr_auc": 0.3348,
+      "recall_at_budget": 0.4222
     },
     {
       "seed": 5,
@@ -1571,16 +1571,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.1136,
-      "recall": 0.1111,
-      "f1": 0.1124,
-      "accuracy": 0.9122,
-      "tp": 5,
-      "fp": 39,
-      "fn": 40,
-      "tn": 816,
-      "pr_auc": 0.0965,
-      "recall_at_budget": 0.1111
+      "precision": 0.1463,
+      "recall": 0.1333,
+      "f1": 0.1395,
+      "accuracy": 0.9178,
+      "tp": 6,
+      "fp": 35,
+      "fn": 39,
+      "tn": 820,
+      "pr_auc": 0.1119,
+      "recall_at_budget": 0.1333
     },
     {
       "seed": 5,
@@ -1656,16 +1656,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.9184,
+      "precision": 0.9783,
       "recall": 1.0,
-      "f1": 0.9574,
-      "accuracy": 0.9956,
+      "f1": 0.989,
+      "accuracy": 0.9989,
       "tp": 45,
-      "fp": 4,
+      "fp": 1,
       "fn": 0,
-      "tn": 851,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "tn": 854,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 6,
@@ -1673,16 +1673,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0238,
-      "recall": 0.0222,
-      "f1": 0.023,
-      "accuracy": 0.9056,
-      "tp": 1,
-      "fp": 41,
-      "fn": 44,
-      "tn": 814,
-      "pr_auc": 0.0446,
-      "recall_at_budget": 0.0444
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 6,
@@ -1758,16 +1758,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.3529,
-      "recall": 0.4,
-      "f1": 0.375,
-      "accuracy": 0.9333,
-      "tp": 18,
+      "precision": 0.4,
+      "recall": 0.4889,
+      "f1": 0.44,
+      "accuracy": 0.9378,
+      "tp": 22,
       "fp": 33,
-      "fn": 27,
+      "fn": 23,
       "tn": 822,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 0.3164,
+      "recall_at_budget": 0.4
     },
     {
       "seed": 6,
@@ -1775,15 +1775,15 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.2128,
+      "precision": 0.2041,
       "recall": 0.2222,
-      "f1": 0.2174,
-      "accuracy": 0.92,
+      "f1": 0.2128,
+      "accuracy": 0.9178,
       "tp": 10,
-      "fp": 37,
+      "fp": 39,
       "fn": 35,
-      "tn": 818,
-      "pr_auc": 0.1483,
+      "tn": 816,
+      "pr_auc": 0.1738,
       "recall_at_budget": 0.2222
     },
     {
@@ -1868,8 +1868,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 7,
@@ -1877,16 +1877,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0,
-      "recall": 0.0,
-      "f1": 0.0,
-      "accuracy": 0.8978,
-      "tp": 0,
-      "fp": 47,
-      "fn": 45,
-      "tn": 808,
-      "pr_auc": 0.0411,
-      "recall_at_budget": 0.0
+      "precision": 0.9783,
+      "recall": 1.0,
+      "f1": 0.989,
+      "accuracy": 0.9989,
+      "tp": 45,
+      "fp": 1,
+      "fn": 0,
+      "tn": 854,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 7,
@@ -1962,16 +1962,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.4615,
-      "recall": 0.4,
-      "f1": 0.4286,
-      "accuracy": 0.9467,
-      "tp": 18,
-      "fp": 21,
-      "fn": 27,
-      "tn": 834,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.3947,
+      "recall": 0.3333,
+      "f1": 0.3614,
+      "accuracy": 0.9411,
+      "tp": 15,
+      "fp": 23,
+      "fn": 30,
+      "tn": 832,
+      "pr_auc": 0.3391,
+      "recall_at_budget": 0.3556
     },
     {
       "seed": 7,
@@ -1979,16 +1979,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.1538,
-      "recall": 0.1333,
-      "f1": 0.1429,
-      "accuracy": 0.92,
-      "tp": 6,
-      "fp": 33,
-      "fn": 39,
-      "tn": 822,
-      "pr_auc": 0.1346,
-      "recall_at_budget": 0.1556
+      "precision": 0.2045,
+      "recall": 0.2,
+      "f1": 0.2022,
+      "accuracy": 0.9211,
+      "tp": 9,
+      "fp": 35,
+      "fn": 36,
+      "tn": 820,
+      "pr_auc": 0.1596,
+      "recall_at_budget": 0.2
     },
     {
       "seed": 7,
@@ -2072,8 +2072,8 @@
       "fp": 0,
       "fn": 0,
       "tn": 855,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 8,
@@ -2081,16 +2081,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.0588,
-      "recall": 0.0667,
-      "f1": 0.0625,
-      "accuracy": 0.9,
-      "tp": 3,
-      "fp": 48,
-      "fn": 42,
-      "tn": 807,
-      "pr_auc": 0.0526,
-      "recall_at_budget": 0.0444
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 8,
@@ -2166,16 +2166,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.4762,
-      "recall": 0.4444,
-      "f1": 0.4598,
-      "accuracy": 0.9478,
-      "tp": 20,
-      "fp": 22,
-      "fn": 25,
-      "tn": 833,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.4412,
+      "recall": 0.3333,
+      "f1": 0.3797,
+      "accuracy": 0.9456,
+      "tp": 15,
+      "fp": 19,
+      "fn": 30,
+      "tn": 836,
+      "pr_auc": 0.3497,
+      "recall_at_budget": 0.4
     },
     {
       "seed": 8,
@@ -2183,16 +2183,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.1316,
+      "precision": 0.1282,
       "recall": 0.1111,
-      "f1": 0.1205,
-      "accuracy": 0.9189,
+      "f1": 0.119,
+      "accuracy": 0.9178,
       "tp": 5,
-      "fp": 33,
+      "fp": 34,
       "fn": 40,
-      "tn": 822,
-      "pr_auc": 0.0907,
-      "recall_at_budget": 0.1111
+      "tn": 821,
+      "pr_auc": 0.1053,
+      "recall_at_budget": 0.1556
     },
     {
       "seed": 8,
@@ -2268,16 +2268,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.9375,
+      "precision": 1.0,
       "recall": 1.0,
-      "f1": 0.9677,
-      "accuracy": 0.9967,
+      "f1": 1.0,
+      "accuracy": 1.0,
       "tp": 45,
-      "fp": 3,
+      "fp": 0,
       "fn": 0,
-      "tn": 852,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 9,
@@ -2285,16 +2285,16 @@
       "model": "RF_residual_alone",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.08,
-      "recall": 0.0889,
-      "f1": 0.0842,
-      "accuracy": 0.9033,
-      "tp": 4,
-      "fp": 46,
-      "fn": 41,
-      "tn": 809,
-      "pr_auc": 0.0526,
-      "recall_at_budget": 0.0667
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "accuracy": 1.0,
+      "tp": 45,
+      "fp": 0,
+      "fn": 0,
+      "tn": 855,
+      "pr_auc": 1.0,
+      "recall_at_budget": 1.0
     },
     {
       "seed": 9,
@@ -2370,16 +2370,16 @@
       "model": "ensemble",
       "n_test": 900,
       "n_attacks": 45,
-      "precision": 0.475,
-      "recall": 0.4222,
-      "f1": 0.4471,
-      "accuracy": 0.9478,
-      "tp": 19,
-      "fp": 21,
-      "fn": 26,
-      "tn": 834,
-      "pr_auc": null,
-      "recall_at_budget": null
+      "precision": 0.3684,
+      "recall": 0.3111,
+      "f1": 0.3373,
+      "accuracy": 0.9389,
+      "tp": 14,
+      "fp": 24,
+      "fn": 31,
+      "tn": 831,
+      "pr_auc": 0.3789,
+      "recall_at_budget": 0.3333
     },
     {
       "seed": 9,
@@ -2395,7 +2395,7 @@
       "fp": 36,
       "fn": 36,
       "tn": 819,
-      "pr_auc": 0.179,
+      "pr_auc": 0.2155,
       "recall_at_budget": 0.2
     },
     {

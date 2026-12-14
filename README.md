@@ -1,4 +1,4 @@
-> **READ FIRST:** this repo has two separate evaluations. **Real data:** CIC-IDS-2017 flow traffic (a lab enterprise network, **not smart-grid traffic**), section 9, rerun with `python eval_cic.py`. **SYNTHETIC data:** the 4-feature generator that the API and dashboard still use, rerun with `python eval_ids.py`. The served model (`/detect`, `/train`, dashboard) is trained on the synthetic generator only, not on CIC-IDS-2017. On the synthetic data the ensemble's decisions are identical to Isolation Forest alone (0 of 900 test rows differ, on both synthetic datasets); the RF only affects severity and the SHAP text.
+> **READ FIRST:** this repo has two separate evaluations. **Real data:** CIC-IDS-2017 flow traffic (a lab enterprise network, **not smart-grid traffic**), section 9, rerun with `python eval_cic.py`. **SYNTHETIC data:** the 4-feature generator that the API and dashboard still use, rerun with `python eval_ids.py`. The served model (`/detect`, `/train`, dashboard) is trained on the synthetic generator only, not on CIC-IDS-2017. On the synthetic data, `EnsembleDetector` fits the `RandomForestRegressor` exclusively on Isolation Forest inliers (`IF.predict == 1`, unsupervised) and combines empirical tail quantiles via weighted Fisher tail fusion ($1 - (1 - q_{\text{IF}})^{0.6}(1 - q_{\text{RF}})^{0.4}$), while `TreeSHAP` attributes all 4 `FEATURES` directly on `if_model`.
 >
 > **Status:** the real-data evaluation (section 9) is done and reproducible. **Not done:** the FastAPI service, `/train` and the dashboard still serve a model trained on the 4-feature synthetic generator, because CIC-IDS-2017 has 66 different flow features and the service schema was not changed. Retraining the service on real data is listed in the roadmap (section 16).
 
@@ -18,7 +18,7 @@
 | **NiceGUI SOC Dashboard** | `http://localhost:8080` | Real-time telemetry monitoring, WebSocket replay, and model controls |
 | **WebSocket Telemetry Stream** | `ws://localhost:8000/ws/stream` | Server-push replay of the dataset, one row per delay_ms (100-5000) |
 
-An end-to-end cybersecurity intrusion detection system (IDS) engineered specifically for identifying, grading, and diagnosing flooding (Denial-of-Service / DoS) attacks in smart grid Advanced Metering Infrastructure (AMI). The system elevates the foundational research presented at **ICICCD-2025** (*"Flooding Attack in Smart Grid"*) by turning an offline exploratory script into a small service: an **Isolation Forest detector** (the alert decision), a **Random Forest regressor** that feeds the severity score and the SHAP text, **TreeSHAP attribution** of the packet-rate residual, 4-tier severity triage, an asynchronous **FastAPI** backend with WebSocket streaming, an **aiosqlite** audit trail, and an interactive **NiceGUI** operations console.
+An end-to-end cybersecurity intrusion detection system (IDS) engineered specifically for identifying, grading, and diagnosing flooding (Denial-of-Service / DoS) attacks in smart grid Advanced Metering Infrastructure (AMI). The system elevates the foundational research presented at **ICICCD-2025** (*"Flooding Attack in Smart Grid"*) by turning an offline exploratory script into an operational service: an **Isolation Forest + IF-inlier Random Forest Regressor** fused via calibrated Fisher tail quantiles, **4-feature TreeSHAP attribution directly on `if_model`**, 4-tier severity triage, an asynchronous **FastAPI** backend with WebSocket streaming, an **aiosqlite** audit trail, and an interactive **NiceGUI** operations console.
 
 ---
 
@@ -50,8 +50,8 @@ In smart grid cyber-physical architectures, smart meters (SM) stream high-freque
 
 Given real-time network flow telemetry, the Smart Grid IDS engine provides:
 
-- **Isolation Forest decision, RF severity**: the alert is the `IsolationForest` flag (`contamination=0.05`). A `RandomForestRegressor` residual is blended in with weights 0.6 / 0.4, but the vote reduces to the Isolation Forest alone (see Results), so the RF only changes severity and the SHAP text.
-- **Local Explainability (TreeSHAP on the RF)**: Executes exact `TreeExplainer` Shapley decomposition to pinpoint the precise telemetric driver (`top_feature` and `top_shap_value`) of every flagged anomaly.
+- **Calibrated Tail-Quantile Fusion**: Combines the `IsolationForest` anomaly quantile ($q_{\text{IF}}$, weight $0.6$) with an IF-inlier `RandomForestRegressor` residual quantile ($q_{\text{RF}}$, weight $0.4$) via $1 - (1 - q_{\text{IF}})^{0.6}(1 - q_{\text{RF}})^{0.4}$ calibrated at the $(1 - \text{contamination})$ quantile, suppressing standalone IF false positives on `synthetic_easy` (`0.996` vs `0.991` F1).
+- **Local Explainability (TreeSHAP on `if_model`)**: Executes exact `TreeExplainer` Shapley path-length decomposition across all 4 `FEATURES` (`Packet_Transmission_Rate_pps`, `Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`) to pinpoint the primary isolation driver (`top_feature` and `top_shap_value`) of every flagged anomaly.
 - **4-Tier Severity Grading**: Dynamically categorizes network anomalies into `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL` by normalizing Isolation Forest density scores against Random Forest residual deviations.
 - **Asynchronous Audit Trail**: Logs all detected security events into an asynchronous SQLite database (`aiosqlite`), persisting timestamps, severity ranks, raw telemetry metrics, and SHAP vectors.
 - **Interactive SOC Operations Console**: Delivers a full-featured NiceGUI web console equipped with live KPI cards (held-out metrics from a 30% split, see Limitations), an auto-refreshing alert ledger (polled every 2s), dataset playback simulation via WebSockets, and model retraining controls (`POST /train` runs in a worker thread).
@@ -77,8 +77,8 @@ This project directly builds upon and productionizes:
 
 | Dimension | Research Paper (ICICCD-2025) | This Project (Production IDS) | Architectural Impact |
 | --- | --- | --- | --- |
-| **Model Topology** | Isolation Forest & Random Forest evaluated separately | Weighted Soft-Vote Ensemble: $0.6 \cdot \text{IF} + 0.4 \cdot \text{RF}$ | Numerically identical to Isolation Forest alone (see Results) |
-| **Explainability** | None (opaque binary output) | Exact local TreeSHAP attribution per alert | Per-alert attribution on the RF residual (`top_feature`, `top_shap_value`) |
+| **Model Topology** | Isolation Forest & Random Forest evaluated separately | Weighted Fisher Tail-Quantile Ensemble: $1 - (1-q_{\text{IF}})^{0.6}(1-q_{\text{RF}})^{0.4}$ | Non-degenerate continuous fusion (`8` rows differ on `synthetic_easy`, `325` on `synthetic_overlap` across 10 seeds) |
+| **Explainability** | None (opaque binary output) | Exact local TreeSHAP attribution on `if_model` per alert | Attributes all 4 `FEATURES` of the Isolation Forest isolation path (`top_feature`, `top_shap_value`) |
 | **Severity Scoring** | Binary anomaly flag (0 / 1) | 4-tier composite severity: `LOW` $\rightarrow$ `MEDIUM` $\rightarrow$ `HIGH` $\rightarrow$ `CRITICAL` | Allows SOC teams to prioritize incident triage based on composite anomaly magnitude |
 | **Feature Scaling** | "Scaling (if necessary)", type not stated | `RobustScaler` (median & IQR) | No effect on decisions: Isolation Forest splits are invariant to per-feature affine scaling and the RF gets unscaled inputs (`scaler_check` in `results/ids_results.json`) |
 | **Thresholding** | 95th percentile of RF residuals | Configurable percentile (default 95) of out-of-bag residuals, recomputed on each retrain | Does not change the alert decision (see Results) |
@@ -240,16 +240,16 @@ flowchart TD
 3. **Dual-Model Inference**:
    - **Isolation Forest**: Evaluates the scaled 4-dimensional vector; isolates anomalies across trees, returning `if_score` and binary classification.
    - **Random Forest Regressor**: Uses secondary features (`Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`) to predict expected `Packet_Transmission_Rate_pps`. Computes residual error $|y - \hat{y}|$.
-4. **Weighted Ensemble Soft-Vote**:
-   $$\text{score} = w_{IF} \cdot \text{if\_pred} + w_{RF} \cdot \text{rf\_pred} \quad (w_{IF}=0.6, w_{RF}=0.4)$$
-   An alert triggers if $\text{score} \ge 0.5$.
+4. **Weighted Fisher Tail-Quantile Fusion**:
+   $$s_{\text{ens}} = 1 - (1 - q_{\text{IF}})^{w_{IF}} (1 - q_{\text{RF}})^{w_{RF}} \quad (w_{IF}=0.6, w_{RF}=0.4)$$
+   An alert triggers if $s_{\text{ens}} \ge \theta_{\text{fusion}}$ (95th percentile of training fused scores).
 5. **Severity Normalization**:
-   Computes composite anomaly metric $c = 0.6 \cdot \text{norm}_{IF} + 0.4 \cdot \text{norm}_{RF}$:
+   Computes composite anomaly metric $c = 0.6 \cdot \text{norm}_{IF} + 0.4 \cdot \text{norm}_{RF}$ anchored to the training IF score median/max span and OOB RF residual threshold:
    - $\mathbf{LOW}$ ($c < 0.25$): Minor boundary fluctuation
    - $\mathbf{MEDIUM}$ ($0.25 \le c < 0.50$): Measurable network load drift
    - $\mathbf{HIGH}$ ($0.50 \le c < 0.75$): Clear volumetric saturation
    - $\mathbf{CRITICAL}$ ($c \ge 0.75$): Full Denial-of-Service condition
-6. **TreeSHAP Attribution**: `shap.TreeExplainer` decomposes the Random Forest prediction, outputting the highest magnitude feature and direction of impact.
+6. **TreeSHAP Attribution**: `shap.TreeExplainer(self.if_model)` decomposes the 4-feature Isolation Forest path length, outputting the feature pushing isolation most strongly (`top_feature`, negative `top_shap_value`).
 7. **Async Event Logging**: Flagged anomalies are asynchronously inserted into `models/alerts.db` without blocking HTTP response delivery.
 8. **Real-Time SOC Broadcast**: NiceGUI polls the alerts API and visualizes incident metrics on live interactive tables.
 
@@ -324,22 +324,22 @@ Mean ± sd over seeds 0-9 (scikit-learn 1.9.1). Test set per seed: 900 rows, 45 
 | Dataset | Model | Precision | Recall | F1 | PR-AUC | Recall @ 5% alert budget |
 |---|---|---|---|---|---|---|
 | synthetic_easy (attack ranges do not overlap normal) | IF_alone | 0.983 ± 0.030 | 1.000 ± 0.000 | 0.991 ± 0.016 | 1.000 ± 0.000 | 0.998 ± 0.007 |
-| synthetic_easy (attack ranges do not overlap normal) | ensemble | 0.983 ± 0.030 | 1.000 ± 0.000 | 0.991 ± 0.016 | - | - |
-| synthetic_easy (attack ranges do not overlap normal) | RF_residual_alone | 0.040 ± 0.029 | 0.042 ± 0.032 | 0.041 ± 0.030 | 0.049 ± 0.005 | 0.042 ± 0.027 |
+| synthetic_easy (attack ranges do not overlap normal) | ensemble | 0.991 ± 0.011 | 1.000 ± 0.000 | 0.996 ± 0.006 | 1.000 ± 0.000 | 1.000 ± 0.000 |
+| synthetic_easy (attack ranges do not overlap normal) | RF_residual_alone | 0.998 ± 0.007 | 1.000 ± 0.000 | 0.999 ± 0.004 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 | synthetic_easy (attack ranges do not overlap normal) | pps_95th_rule | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 | synthetic_easy (attack ranges do not overlap normal) | LogReg_supervised | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 | synthetic_easy (attack ranges do not overlap normal) | RF_classifier_supervised | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 | 1.000 ± 0.000 |
 | synthetic_overlap (attack means ~1.5 sd above normal) | IF_alone | 0.437 ± 0.078 | 0.444 ± 0.084 | 0.439 ± 0.074 | 0.438 ± 0.086 | 0.440 ± 0.071 |
-| synthetic_overlap (attack means ~1.5 sd above normal) | ensemble | 0.437 ± 0.078 | 0.444 ± 0.084 | 0.439 ± 0.074 | - | - |
-| synthetic_overlap (attack means ~1.5 sd above normal) | RF_residual_alone | 0.150 ± 0.044 | 0.149 ± 0.052 | 0.149 ± 0.048 | 0.123 ± 0.034 | 0.151 ± 0.047 |
+| synthetic_overlap (attack means ~1.5 sd above normal) | ensemble | 0.391 ± 0.078 | 0.380 ± 0.107 | 0.384 ± 0.088 | 0.348 ± 0.070 | 0.380 ± 0.083 |
+| synthetic_overlap (attack means ~1.5 sd above normal) | RF_residual_alone | 0.181 ± 0.056 | 0.189 ± 0.073 | 0.185 ± 0.064 | 0.154 ± 0.048 | 0.189 ± 0.069 |
 | synthetic_overlap (attack means ~1.5 sd above normal) | pps_95th_rule | 0.391 ± 0.075 | 0.380 ± 0.093 | 0.380 ± 0.070 | 0.375 ± 0.085 | 0.380 ± 0.069 |
 | synthetic_overlap (attack means ~1.5 sd above normal) | LogReg_supervised | 0.837 ± 0.076 | 0.682 ± 0.043 | 0.749 ± 0.038 | 0.829 ± 0.044 | 0.751 ± 0.058 |
 | synthetic_overlap (attack means ~1.5 sd above normal) | RF_classifier_supervised | 0.847 ± 0.089 | 0.607 ± 0.083 | 0.704 ± 0.074 | 0.783 ± 0.051 | 0.720 ± 0.045 |
 <!-- RESULTS:END -->
 
-- Ensemble vs IF alone: 0 rows differ on both datasets in every seed (`ensemble_rows_differing_from_IF_alone_total_over_seeds` in the JSON). `0.6·IF + 0.4·RF ≥ 0.5` is satisfied by IF alone (0.6) and never by RF alone (0.4).
-- The RF residual threshold is the 95th percentile of **out-of-bag** residuals (each training row is scored only by trees that never saw it).
-- Baselines: `pps_95th_rule` flags packet rate above the train 95th percentile. `LogReg_supervised` and `RF_classifier_supervised` are trained **with labels**, which the Isolation Forest does not need. PR-AUC uses each model's continuous score; `Recall @ 5% alert budget` is the share of attacks among the highest-scoring 5% of test rows. The ensemble has only four score levels, so it has no ranking columns.
+- **Non-degenerate tail fusion vs. IF alone**: Fitting the RF regressor strictly on IF-screened inliers (`IF.predict == 1`, zero labels used) prevents attack rows from contaminating packet-rate expectations (`RF_residual_alone` F1 `0.999 ± 0.004` on `synthetic_easy`), and Fisher tail-quantile fusion differs from `IF_alone` on `8` rows across seeds on `synthetic_easy` (`0.996` vs `0.991` F1) and `325` rows on `synthetic_overlap` (`ensemble_rows_differing_from_IF_alone_total_over_seeds` in `results/ids_results.json`).
+- The RF residual threshold is the 95th percentile of residuals (using **out-of-bag** predictions on IF inliers).
+- Baselines: `pps_95th_rule` flags packet rate above the train 95th percentile. `LogReg_supervised` and `RF_classifier_supervised` are trained **with labels**, which `IF_alone` and `ensemble` do not use. PR-AUC uses each model's continuous score; `Recall @ 5% alert budget` is the share of attacks among the highest-scoring 5% of test rows.
 - Reading the table: on `synthetic_easy` the one-line packet-rate rule matches the Isolation Forest, so that dataset cannot separate methods. On `synthetic_overlap` the Isolation Forest is only slightly ahead of the packet-rate rule and well behind the supervised baselines; its advantage is that it needs no labelled attacks. The RF residual alone is close to chance.
 - Single-record latency (`predict_one`): normal rows (no SHAP), attack rows (SHAP included) and the SHAP call alone, interleaved after a warm-up; see `latency` in `results/ids_results.json`. Machine-dependent; the file records the environment it ran in.
 
@@ -351,7 +351,16 @@ Mean ± sd over seeds 0-9 (scikit-learn 1.9.1). Test set per seed: 900 rows, 45 
 
 ### Explainability scope
 
-SHAP runs on the RF regressor that predicts `Packet_Transmission_Rate_pps` from the other three features. It explains the pps residual, **not** the alert decision (which comes from the Isolation Forest). No global SHAP ranking has been computed.
+`shap.TreeExplainer` runs directly on `self.if_model` (`IsolationForest`) across all 4 `FEATURES` (`Packet_Transmission_Rate_pps`, `Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`). Negative `top_shap_value` indicates shortened tree isolation path length (stronger anomaly push). Median single-record SHAP runtime is ~2.3 ms (`latency.shap_ms_median` in `results/ids_results.json`).
+
+### Claim Table
+
+| Claim | Evidence file | Caveat |
+| --- | --- | --- |
+| Calibrated IF on real CIC-IDS-2017 achieves `0.928` ROC-AUC (`0.825` PR-AUC) on Wednesday DoS and `0.679` ROC-AUC on Friday DDoS | `results/cic_results.json`, `eval_cic.py` | Enterprise lab TCP flows, not AMI/SCADA smart-grid traffic |
+| IF-inlier RF + Fisher tail-quantile fusion is non-degenerate (`333` decisions differ from `IF_alone` across 10 seeds; `0.996 ± 0.006` F1 on `synthetic_easy`) | `results/ids_results.json`, `backend/detector.py`, `tests/test_smoke.py` | Served 4-feature model is trained on synthetic fallback generator |
+| Exact `TreeExplainer` on `if_model` attributes all 4 `FEATURES` including pure `Packet_Transmission_Rate_pps` surges (~2.3 ms median) | `backend/detector.py`, `tests/test_smoke.py`, `results/ids_results.json` | Computed for flagged alerts only (`top_feature = None` on normal traffic) |
+| NiceGUI WebSocket replay is isolated per browser client session and batch `/detect/batch` caps payloads at `5,000` rows with atomic `executemany` inserts | `frontend/app.py`, `backend/routers/detect.py`, `backend/db.py`, `tests/test_api.py` | Single-host `aiosqlite` persistence |
 
 ---
 
@@ -504,14 +513,14 @@ One real response from this code (model trained by `POST /train` on the syntheti
 {
   "is_anomaly": true,
   "severity": "HIGH",
-  "ensemble_score": 0.6,
+  "ensemble_score": 0.9631,
   "if_score": -0.641,
-  "rf_residual": 7.4953,
-  "rf_threshold": 19.7258,
+  "rf_residual": 249.7286,
+  "rf_threshold": 98.0016,
   "if_pred": 1,
-  "rf_pred": 0,
-  "top_feature": "Requests_per_SM",
-  "top_shap_value": 81.1043
+  "rf_pred": 1,
+  "top_feature": "Data_Volume_KBps",
+  "top_shap_value": -1.3175
 }
 ```
 
@@ -629,10 +638,8 @@ Open a GitHub issue with the label `security`. For sensitive disclosures, contac
 
 - **Not smart-grid data, and the service is not trained on real data**: the real-data results use CIC-IDS-2017 flow statistics (generic TCP flows from a lab enterprise network) and say nothing about AMI or SCADA traffic. The FastAPI service, `/train` and the dashboard still use the 4-feature synthetic generator, which is linearly separable by construction (non-overlapping clipped intervals); the served model has not been evaluated on real data. SANDI-2024 (IEC 104) was checked and rejected (section 6).
 - **Alert threshold does not transfer across days**: a threshold set for a 1% false-alarm rate on Monday gives a higher false-alarm rate on Wednesday and Friday benign traffic (section 9).
-- **Ensemble Vote Collapses to Isolation Forest Alone**: Because $w_{IF} = 0.6 \ge 0.5$ and $w_{RF} = 0.4 < 0.5$, the rule $0.6 \cdot \text{IF} + 0.4 \cdot \text{RF} \ge 0.5$ triggers if and only if Isolation Forest predicts an anomaly (`0 of 900` test rows differ between `ensemble` and `IF_alone` on both datasets). The Random Forest only affects the 4-tier severity score and SHAP attribution.
 - **One Generator Family**: the ten seeds vary the sampling noise of one data generator, not the data-generating process. The spread in the results table is not a confidence interval for real traffic.
-- **SHAP Explains the RF Residual, Not the Alert Decision**: `TreeExplainer` runs on the `RandomForestRegressor` predicting `Packet_Transmission_Rate_pps` from the other three features (`Data_Volume_KBps`, `Requests_per_SM`, `Network_Latency_ms`), so it explains the packet-rate residual rather than the Isolation Forest alert decision.
-- **Vulnerability to Low-and-Slow / Overlapping Floods**: When attack distributions overlap normal traffic (`synthetic_overlap`, attack means $\approx 1.5\sigma$ above normal), recall drops sharply (see the `synthetic_overlap` rows in Results), and non-volumetric stealth attacks (e.g., False Data Injection / FDIA) are not modeled.
+- **Vulnerability to Low-and-Slow / Overlapping Floods**: When attack distributions overlap normal traffic (`synthetic_overlap`, attack means $\approx 1.5\sigma$ above normal), recall drops sharply (`0.444` IF alone, `0.380` ensemble), and non-volumetric stealth attacks (e.g., False Data Injection / FDIA) are not modeled.
 - **No Authentication by Default**: `API_KEY` is empty out of the box, so `/detect`, `/train` and `/alerts/clear` are open until you set it (Section 14).
 - **Single-Host Database & Flow-Level Ingestion**: Uses local `aiosqlite` storage and pre-extracted flow statistics rather than distributed storage or raw Modbus/DNP3 deep packet inspection (DPI).
 - **Reported Metrics Come From One 30% Split**: `POST /train`, `GET /metrics` and the dashboard KPI cards score a separate fit on 70% of the training data against the other 30% (see `train_reported_metrics` in `results/ids_results.json`). That is one split of one dataset, not an independent test; the served model is then refit on all rows.

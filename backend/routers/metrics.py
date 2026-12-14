@@ -52,5 +52,6 @@ async def health(request: Request):
         "status": "ok",
         "trained": det.is_trained,
         "rf_threshold": det.rf_threshold,
+        "fusion_threshold": getattr(det, "fusion_threshold", None),
         "if_weight": det.if_weight,
     }

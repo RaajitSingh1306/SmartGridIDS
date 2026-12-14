@@ -1,29 +1,35 @@
 """
-EnsembleDetector — weighted vote of Isolation Forest and RF Regressor.
+EnsembleDetector — weighted Fisher tail-quantile fusion of Isolation Forest and IF-inlier RF Regressor.
 
-  score = w_IF * if_pred + w_RF * rf_pred
-  anomaly if score >= 0.5
+  q_if  = empirical CDF of (-IF.score_samples) on training data  ∈ [0, 1)
+  q_rf  = empirical CDF of |y - y_hat| from IF-inlier RF         ∈ [0, 1)
+  score = 1 - (1 - q_if)^w_IF * (1 - q_rf)^w_RF
+  anomaly if score >= fusion_threshold  ((1 - contamination) quantile of training scores)
 
-Upgrades over the paper:
-  - RobustScaler (no effect on the IF decision: IF is invariant to per-feature affine scaling)
-  - Ensemble vote (0.6 / 0.4 with threshold 0.5 reduces to the IF decision alone)
-  - SHAP per alert (TreeExplainer on the RF; skipped for normal rows)
-  - 4-level severity from composite IF score + RF residual magnitude
-  - RF residual threshold = percentile of out-of-bag residuals, recomputed on retrain
+Key design properties:
+  - RF Regressor is fitted exclusively on Isolation Forest inliers (`IF.predict == 1`, purely
+    unsupervised, zero labels used), preventing attack contamination from teaching the RF to
+    predict flood-level packet rates.
+  - Weighted Fisher tail fusion avoids both the degenerate 0.6*if_pred + 0.4*rf_pred >= 0.5
+    step-function trap and linear rank dilution on multivariate attacks.
+  - Exact TreeSHAP runs on `self.if_model` across all 4 `FEATURES`, directly attributing the
+    unsupervised isolation anomaly path rather than the auxiliary 3-feature RF regressor.
+  - 4-level severity anchored to training IF score quantiles (`offset_` / median / max) + OOB RF residual threshold.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
+from typing import Optional
 
 import joblib
 import numpy as np
 import pandas as pd
 import shap
-from pathlib import Path
 from sklearn.ensemble import IsolationForest, RandomForestRegressor
-from sklearn.metrics import precision_score, recall_score, f1_score, accuracy_score
+from sklearn.metrics import accuracy_score, f1_score, precision_score, recall_score
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import RobustScaler
-from typing import Optional
 
 FEATURES = [
     "Packet_Transmission_Rate_pps",
@@ -31,7 +37,7 @@ FEATURES = [
     "Requests_per_SM",
     "Network_Latency_ms",
 ]
-RF_TARGET   = "Packet_Transmission_Rate_pps"
+RF_TARGET = "Packet_Transmission_Rate_pps"
 RF_FEATURES = [f for f in FEATURES if f != RF_TARGET]
 
 
@@ -44,41 +50,53 @@ class EnsembleDetector:
         threshold_percentile: float = 95.0,
         if_weight: float = 0.6,
     ):
-        self.if_n_estimators     = if_n_estimators
-        self.rf_n_estimators     = rf_n_estimators
-        self.if_contamination    = if_contamination
-        self.threshold_pct       = threshold_percentile
-        self.if_weight           = if_weight
-        self.rf_weight           = 1.0 - if_weight
+        self.if_n_estimators = if_n_estimators
+        self.rf_n_estimators = rf_n_estimators
+        self.if_contamination = if_contamination
+        self.threshold_pct = threshold_percentile
+        self.if_weight = if_weight
+        self.rf_weight = 1.0 - if_weight
 
-        self.scaler: Optional[RobustScaler]              = None
-        self.if_model: Optional[IsolationForest]          = None
-        self.rf_model: Optional[RandomForestRegressor]    = None
-        self.rf_threshold: Optional[float]                = None
-        self.shap_explainer                               = None
-        self.train_metrics: dict                          = {}
-        self.is_trained: bool                             = False
+        self.scaler: Optional[RobustScaler] = None
+        self.if_model: Optional[IsolationForest] = None
+        self.rf_model: Optional[RandomForestRegressor] = None
+        self.rf_threshold: Optional[float] = None
+        self.fusion_threshold: Optional[float] = None
+        self.if_ecdf_: Optional[np.ndarray] = None
+        self.rf_ecdf_: Optional[np.ndarray] = None
+        self.if_floor_: float = 0.4
+        self.if_ceil_: float = 0.7
+        self.shap_explainer = None
+        self.train_metrics: dict = {}
+        self.is_trained: bool = False
 
     # ── Training ──────────────────────────────────────────────────────────────
 
     def _fit(self, df: pd.DataFrame) -> None:
         X_all = df[FEATURES].values.astype(float)
-        X_rf  = df[RF_FEATURES].values.astype(float)
-        y     = df[RF_TARGET].values.astype(float)
+        X_rf = df[RF_FEATURES].values.astype(float)
+        y = df[RF_TARGET].values.astype(float)
 
-        # Scale full feature set for IF
         self.scaler = RobustScaler()
         X_scaled = self.scaler.fit_transform(X_all)
 
-        # Isolation Forest — unsupervised, uses all features
+        # Isolation Forest — unsupervised, all 4 features
         self.if_model = IsolationForest(
             n_estimators=self.if_n_estimators,
             contamination=self.if_contamination,
             random_state=42,
         )
         self.if_model.fit(X_scaled)
+        if_anom_tr = -self.if_model.score_samples(X_scaled)
+        self.if_ecdf_ = np.sort(if_anom_tr)
+        if_cut = -float(self.if_model.offset_)
+        self.if_floor_ = float(np.median(if_anom_tr))
+        self.if_ceil_ = float(max(np.max(if_anom_tr), if_cut + 0.10))
 
-        # Random Forest Regressor — supervised residual path
+        # Random Forest Regressor — fitted strictly on IF-screened normal inliers (unsupervised)
+        inliers = self.if_model.predict(X_scaled) == 1
+        if int(inliers.sum()) < 20:
+            inliers = np.ones(len(X_all), dtype=bool)
         self.rf_model = RandomForestRegressor(
             n_estimators=self.rf_n_estimators,
             max_features="sqrt",
@@ -86,16 +104,39 @@ class EnsembleDetector:
             n_jobs=-1,
             oob_score=True,
         )
-        self.rf_model.fit(X_rf, y)
-        # threshold from out-of-bag residuals: each row is scored only by trees that never saw it
-        residuals = np.abs(y - self.rf_model.oob_prediction_)
+        self.rf_model.fit(X_rf[inliers], y[inliers])
+        residuals = np.abs(y - self.rf_model.predict(X_rf))
+        residuals[inliers] = np.abs(y[inliers] - self.rf_model.oob_prediction_)
+        self.rf_ecdf_ = np.sort(residuals)
         self.rf_threshold = float(np.percentile(residuals, self.threshold_pct))
 
-        # SHAP — fit once on training data (fast for TreeExplainer)
-        self.shap_explainer = shap.TreeExplainer(self.rf_model)
+        # Calibrate weighted Fisher tail-quantile score threshold at target alert rate
+        fused_tr = self._fuse_arrays(if_anom_tr, residuals)
+        target_pct = (1.0 - self.if_contamination) * 100.0
+        self.fusion_threshold = float(np.percentile(fused_tr, target_pct))
 
-        self.rf_model.n_jobs = 1   # per-record inference: thread start-up costs more than 200 small trees
+        # TreeSHAP directly on IsolationForest across all 4 FEATURES
+        self.shap_explainer = shap.TreeExplainer(self.if_model)
+
+        self.rf_model.n_jobs = 1  # lower per-record overhead at inference time
         self.is_trained = True
+
+    def _fuse_arrays(self, if_anom: np.ndarray, residuals: np.ndarray) -> np.ndarray:
+        n_if = len(self.if_ecdf_) + 1.0
+        n_rf = len(self.rf_ecdf_) + 1.0
+        q_if = np.searchsorted(self.if_ecdf_, if_anom, side="right") / n_if
+        q_rf = np.searchsorted(self.rf_ecdf_, residuals, side="right") / n_rf
+        return 1.0 - ((1.0 - q_if) ** self.if_weight) * ((1.0 - q_rf) ** self.rf_weight)
+
+    def score_arrays(self, X_all: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Return (fused_score, if_raw_score, rf_residual) for matrix X_all [N, 4]."""
+        X_sc = self.scaler.transform(X_all)
+        X_rf = X_all[:, 1:]  # RF_FEATURES order matches FEATURES[1:]
+        y = X_all[:, 0]      # RF_TARGET == FEATURES[0]
+        if_scores = self.if_model.score_samples(X_sc)
+        residuals = np.abs(y - self.rf_model.predict(X_rf))
+        fused = self._fuse_arrays(-if_scores, residuals)
+        return fused, if_scores, residuals
 
     def train(self, df: pd.DataFrame) -> dict:
         """Fit on all rows. Reported metrics come from a separate fit on a stratified 70%, scored on the other 30%."""
@@ -103,14 +144,17 @@ class EnsembleDetector:
         self.train_metrics = {}
         if "Anomaly" in df.columns:
             tr, te = train_test_split(df, test_size=0.3, stratify=df["Anomaly"], random_state=42)
-            probe = EnsembleDetector(self.if_n_estimators, self.rf_n_estimators, self.if_contamination,
-                                     self.threshold_pct, self.if_weight)
+            probe = EnsembleDetector(
+                self.if_n_estimators,
+                self.rf_n_estimators,
+                self.if_contamination,
+                self.threshold_pct,
+                self.if_weight,
+            )
             probe._fit(tr)
             Xa = te[FEATURES].values.astype(float)
-            Xr = te[RF_FEATURES].values.astype(float)
-            y = te[RF_TARGET].values.astype(float)
-            y_hat = probe.rf_model.predict(Xr)
-            preds = probe._batch_vote(probe.scaler.transform(Xa), Xr, y, y_hat, np.abs(y - y_hat))
+            fused, _, _ = probe.score_arrays(Xa)
+            preds = (fused >= probe.fusion_threshold).astype(int)
             self.train_metrics = _metrics(te["Anomaly"].values.astype(int), preds)
         return self.train_metrics
 
@@ -118,67 +162,98 @@ class EnsembleDetector:
 
     def predict_one(self, record: dict) -> dict:
         x_all = np.array([[record[f] for f in FEATURES]], dtype=float)
-        x_rf  = np.array([[record[f] for f in RF_FEATURES]], dtype=float)
-        x_sc  = self.scaler.transform(x_all)
+        x_rf = np.array([[record[f] for f in RF_FEATURES]], dtype=float)
+        x_sc = self.scaler.transform(x_all)
 
-        # IF, one pass (sklearn's predict() is: score_samples - offset_ < 0)
         if_score = float(self.if_model.score_samples(x_sc)[0])
-        if_pred  = int(if_score < self.if_model.offset_)
+        if_pred = int(if_score < self.if_model.offset_)
 
-        # RF residual
-        y_hat    = float(self.rf_model.predict(x_rf)[0])
-        residual = abs(record[RF_TARGET] - y_hat)
-        rf_pred  = int(residual > self.rf_threshold)
+        y_hat = float(self.rf_model.predict(x_rf)[0])
+        residual = abs(float(record[RF_TARGET]) - y_hat)
+        rf_pred = int(residual > self.rf_threshold)
 
-        # Ensemble vote
-        ens_score   = self.if_weight * if_pred + self.rf_weight * rf_pred
-        is_anomaly  = ens_score >= 0.5
+        ens_score = float(self._fuse_arrays(np.array([-if_score]), np.array([residual]))[0])
+        is_anomaly = ens_score >= self.fusion_threshold
 
-        # SHAP only for alerts (regressor -> one array of shape [n_features])
+        # TreeSHAP on IsolationForest (all 4 FEATURES); negative path-length contribution = stronger isolation
         top_feature, top_shap = None, None
         if is_anomaly:
-            shap_vals = self.shap_explainer.shap_values(x_rf, check_additivity=False)[0]
-            top_idx   = int(np.argmax(np.abs(shap_vals)))
-            top_feature, top_shap = RF_FEATURES[top_idx], round(float(shap_vals[top_idx]), 4)
+            shap_vals = np.asarray(self.shap_explainer.shap_values(x_sc, check_additivity=False))[0]
+            # Prefer the feature pushing path length down most strongly (most negative); fallback to max |shap|
+            neg_idx = int(np.argmin(shap_vals))
+            top_idx = neg_idx if shap_vals[neg_idx] < 0 else int(np.argmax(np.abs(shap_vals)))
+            top_feature, top_shap = FEATURES[top_idx], round(float(shap_vals[top_idx]), 4)
 
         return {
-            "is_anomaly":      bool(is_anomaly),
-            "severity":        self._severity(if_score, residual),
-            "ensemble_score":  round(float(ens_score), 3),
-            "if_score":        round(if_score, 4),
-            "rf_residual":     round(float(residual), 4),
-            "rf_threshold":    round(float(self.rf_threshold), 4),
-            "if_pred":         if_pred,
-            "rf_pred":         rf_pred,
-            "top_feature":     top_feature,
-            "top_shap_value":  top_shap,
+            "is_anomaly": bool(is_anomaly),
+            "severity": self._severity(if_score, residual),
+            "ensemble_score": round(ens_score, 4),
+            "if_score": round(if_score, 4),
+            "rf_residual": round(float(residual), 4),
+            "rf_threshold": round(float(self.rf_threshold), 4),
+            "if_pred": if_pred,
+            "rf_pred": rf_pred,
+            "top_feature": top_feature,
+            "top_shap_value": top_shap,
         }
 
     def predict_batch(self, records: list[dict]) -> list[dict]:
-        return [self.predict_one(r) for r in records]
+        if not records:
+            return []
+        X_all = np.array([[r[f] for f in FEATURES] for r in records], dtype=float)
+        X_rf = np.array([[r[f] for f in RF_FEATURES] for r in records], dtype=float)
+        X_sc = self.scaler.transform(X_all)
+
+        if_scores = self.if_model.score_samples(X_sc)
+        y_hats = self.rf_model.predict(X_rf)
+        residuals = np.abs(X_all[:, 0] - y_hats)
+        ens_scores = self._fuse_arrays(-if_scores, residuals)
+        anom_mask = ens_scores >= self.fusion_threshold
+
+        shap_map: dict[int, tuple[str, float]] = {}
+        if np.any(anom_mask):
+            anom_indices = np.flatnonzero(anom_mask)
+            sv_batch = np.asarray(self.shap_explainer.shap_values(X_sc[anom_indices], check_additivity=False))
+            for row_pos, sv in zip(anom_indices, sv_batch):
+                neg_idx = int(np.argmin(sv))
+                top_idx = neg_idx if sv[neg_idx] < 0 else int(np.argmax(np.abs(sv)))
+                shap_map[int(row_pos)] = (FEATURES[top_idx], round(float(sv[top_idx]), 4))
+
+        out = []
+        for idx in range(len(records)):
+            if_sc = float(if_scores[idx])
+            res = float(residuals[idx])
+            is_anom = bool(anom_mask[idx])
+            tf, ts = shap_map.get(idx, (None, None))
+            out.append({
+                "is_anomaly": is_anom,
+                "severity": self._severity(if_sc, res),
+                "ensemble_score": round(float(ens_scores[idx]), 4),
+                "if_score": round(if_sc, 4),
+                "rf_residual": round(res, 4),
+                "rf_threshold": round(float(self.rf_threshold), 4),
+                "if_pred": int(if_sc < self.if_model.offset_),
+                "rf_pred": int(res > self.rf_threshold),
+                "top_feature": tf,
+                "top_shap_value": ts,
+            })
+        return out
 
     # ── Severity ──────────────────────────────────────────────────────────────
 
     def _severity(self, if_score: float, residual: float) -> str:
-        """Composite score from both models' anomaly magnitudes.
-
-        IF score is negative; more negative → more isolated → more anomalous.
-        RF residual is absolute; higher → further from expected → more anomalous.
-        """
-        norm_if = min(1.0, max(0.0, -if_score / 0.6))
-        norm_rf = min(1.0, residual / (self.rf_threshold * 4))
-        c = 0.6 * norm_if + 0.4 * norm_rf
-        if c < 0.25: return "LOW"
-        if c < 0.50: return "MEDIUM"
-        if c < 0.75: return "HIGH"
+        """Composite severity anchored to training IF score span and OOB RF residual threshold."""
+        span = max(1e-6, self.if_ceil_ - self.if_floor_)
+        norm_if = min(1.0, max(0.0, (-if_score - self.if_floor_) / span))
+        norm_rf = min(1.0, residual / max(1e-6, self.rf_threshold * 4.0))
+        c = self.if_weight * norm_if + self.rf_weight * norm_rf
+        if c < 0.25:
+            return "LOW"
+        if c < 0.50:
+            return "MEDIUM"
+        if c < 0.75:
+            return "HIGH"
         return "CRITICAL"
-
-    # ── Helpers ───────────────────────────────────────────────────────────────
-
-    def _batch_vote(self, X_sc, X_rf, y, y_hat, residuals) -> np.ndarray:
-        if_preds = (self.if_model.predict(X_sc) == -1).astype(float)
-        rf_preds = (residuals > self.rf_threshold).astype(float)
-        return (self.if_weight * if_preds + self.rf_weight * rf_preds >= 0.5).astype(int)
 
     # ── Persistence ───────────────────────────────────────────────────────────
 
@@ -195,12 +270,10 @@ class EnsembleDetector:
         return cls()
 
 
-# ── Standalone metric helper ───────────────────────────────────────────────────
-
 def _metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
     return {
         "precision": round(float(precision_score(y_true, y_pred, zero_division=0)), 4),
-        "recall":    round(float(recall_score(y_true, y_pred, zero_division=0)), 4),
-        "f1":        round(float(f1_score(y_true, y_pred, zero_division=0)), 4),
-        "accuracy":  round(float(accuracy_score(y_true, y_pred)), 4),
+        "recall": round(float(recall_score(y_true, y_pred, zero_division=0)), 4),
+        "f1": round(float(f1_score(y_true, y_pred, zero_division=0)), 4),
+        "accuracy": round(float(accuracy_score(y_true, y_pred)), 4),
     }

@@ -54,6 +54,36 @@ async def insert_alert(result: dict, record: dict) -> int:
         return cur.lastrowid
 
 
+async def insert_alerts_batch(items: list[tuple[dict, dict]]) -> int:
+    if not items:
+        return 0
+    now_iso = datetime.now(timezone.utc).isoformat()
+    params = [
+        (
+            now_iso,
+            res["severity"],
+            res["ensemble_score"],
+            res["top_feature"],
+            res["top_shap_value"],
+            rec["Packet_Transmission_Rate_pps"],
+            rec["Data_Volume_KBps"],
+            rec["Requests_per_SM"],
+            rec["Network_Latency_ms"],
+        )
+        for res, rec in items
+    ]
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.executemany(
+            """INSERT INTO alerts
+               (timestamp, severity, ensemble_score, top_feature, top_shap_value,
+                packet_rate, data_volume, requests_sm, latency_ms)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            params,
+        )
+        await db.commit()
+    return len(params)
+
+
 async def get_alerts(limit: int = 50, severity: str | None = None) -> list[dict]:
     async with aiosqlite.connect(DB_PATH) as db:
         db.row_factory = aiosqlite.Row

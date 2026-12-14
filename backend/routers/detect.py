@@ -23,18 +23,23 @@ async def detect_one(record: GridRecord, request: Request):
     return result
 
 
+MAX_BATCH_SIZE = 5000
+
+
 @router.post("/batch", response_model=BatchDetectionResult)
 async def detect_batch(records: list[GridRecord], request: Request):
     if not records:
         raise HTTPException(400, "Empty batch.")
+    if len(records) > MAX_BATCH_SIZE:
+        raise HTTPException(413, f"Batch size {len(records)} exceeds limit of {MAX_BATCH_SIZE}.")
     det = _get_detector(request)
     raw = [r.model_dump() for r in records]
     results = await run_in_threadpool(det.predict_batch, raw)
-    # Persist anomalies
-    for res, rec in zip(results, raw):
-        if res["is_anomaly"]:
-            await db.insert_alert(res, rec)
-    anomalies = sum(1 for r in results if r["is_anomaly"])
+    # Persist anomalies in a single SQLite transaction
+    anom_items = [(res, rec) for res, rec in zip(results, raw) if res["is_anomaly"]]
+    if anom_items:
+        await db.insert_alerts_batch(anom_items)
+    anomalies = len(anom_items)
     return BatchDetectionResult(
         total=len(results),
         anomalies=anomalies,
