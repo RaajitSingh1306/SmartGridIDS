@@ -256,8 +256,8 @@ Smart Grid IDS/
 ### Local Setup (Without Docker)
 
 ```bash
-git clone https://github.com/RaajitSingh1306/Smart-Grid-IDS.git
-cd Smart-Grid-IDS   # or cd "Smart Grid IDS" if cloned into a spaced folder
+git clone https://github.com/RaajitSingh1306/SmartGridIDS.git
+cd SmartGridIDS   # or cd "Smart Grid IDS" if cloned into a spaced folder
 
 python -m venv .venv
 # Windows PowerShell: .\.venv\Scripts\Activate.ps1 | Linux/macOS: source .venv/bin/activate
