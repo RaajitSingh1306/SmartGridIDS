@@ -17,9 +17,9 @@ FEATURES = [
 
 def load_dataset(path: str) -> tuple[pd.DataFrame, bool]:
     """Returns (df, is_real). Falls back to synthetic if file missing."""
-    p = Path(path)
-    if p.exists():
-        df = pd.read_csv(p)
+    file_path = Path(path)
+    if file_path.exists():
+        df = pd.read_csv(file_path)
         _validate(df)
         return df, True
     print(f"[data_gen] {path} not found — generating synthetic data")
@@ -37,7 +37,7 @@ def generate_synthetic(n: int = 3000, anomaly_rate: float = 0.05, seed: int = 42
     n_norm = n - n_anom
 
     # Normal - means copied from the paper's whole-dataset means (which include the attack rows)
-    norm = pd.DataFrame({
+    normal_df = pd.DataFrame({
         "Packet_Transmission_Rate_pps": rng.normal(110, 30, n_norm).clip(67, 200),
         "Data_Volume_KBps":             rng.normal(549, 150, n_norm).clip(341, 900),
         "Requests_per_SM":              rng.normal(23, 8, n_norm).clip(8, 60),
@@ -46,7 +46,7 @@ def generate_synthetic(n: int = 3000, anomaly_rate: float = 0.05, seed: int = 42
     })
 
     # Anomalous — DoS signature: overwhelm all channels simultaneously
-    anom = pd.DataFrame({
+    anomaly_df = pd.DataFrame({
         "Packet_Transmission_Rate_pps": rng.normal(360, 25, n_anom).clip(280, 399),
         "Data_Volume_KBps":             rng.normal(1750, 80, n_anom).clip(1500, 1890),
         "Requests_per_SM":              rng.normal(92, 8, n_anom).clip(70, 104),
@@ -54,12 +54,13 @@ def generate_synthetic(n: int = 3000, anomaly_rate: float = 0.05, seed: int = 42
         "Anomaly": 1,
     })
 
-    df = pd.concat([norm, anom], ignore_index=True)
+    df = pd.concat([normal_df, anomaly_df], ignore_index=True)
     df = df.sample(frac=1, random_state=seed).reset_index(drop=True)
     return df
 
 
 def _validate(df: pd.DataFrame) -> None:
+    """Raise ValueError if required feature columns or Anomaly label are missing."""
     required = set(FEATURES + ["Anomaly"])
     missing = required - set(df.columns)
     if missing:

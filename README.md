@@ -22,6 +22,26 @@ An end-to-end cybersecurity intrusion detection system (IDS) for identifying, gr
 
 ---
 
+## Quick Start & Repo Layout
+
+```bash
+pip install -r requirements.txt
+uvicorn backend.main:app --reload --port 8000   # FastAPI backend (Swagger at /docs)
+python frontend/app.py                         # NiceGUI SOC dashboard (:8080)
+python eval_ids.py --check && python -m pytest -q
+```
+
+| Path | Role |
+| --- | --- |
+| `backend/` | FastAPI app (`main.py`), `EnsembleDetector`, `data_gen.py`, `cic_data.py`, `aiosqlite` log (`db.py`), and `routers/` |
+| `frontend/app.py` | NiceGUI interactive SOC dashboard & WebSocket replay |
+| `eval_ids.py` / `eval_cic.py` | Reproducible synthetic & CIC-IDS-2017 benchmarks + README table sync |
+| `profile_pcap.py` | Pure-Python streaming pcap profiler |
+| `results/` | Saved JSON/CSV evaluation outputs and data reports |
+| `tests/` | Smoke, API, auth, and README-sync pytest suite |
+
+---
+
 ## Table of Contents
 
 - [1. Overview & Key Capabilities](#1-overview--key-capabilities)

@@ -1,8 +1,11 @@
+"""Application configuration loaded from environment variables and .env."""
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pathlib import Path
 
 
 class Settings(BaseSettings):
+    """Runtime paths, ensemble hyperparameters, and API security settings."""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         extra="ignore",
@@ -26,10 +29,12 @@ class Settings(BaseSettings):
 
     @property
     def model_path(self) -> Path:
+        """Path to the serialized EnsembleDetector pickle."""
         return Path(self.model_dir) / "ensemble_detector.pkl"
 
     @property
     def ensemble_rf_weight(self) -> float:
+        """Random Forest fusion weight (complement of ensemble_if_weight)."""
         return 1.0 - self.ensemble_if_weight
 
 

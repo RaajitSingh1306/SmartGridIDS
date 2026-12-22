@@ -1,8 +1,10 @@
-# CIC-IDS-2017 loader and cleaner (replaces the synthetic generator for evaluation).
-# The CSVs are NOT in the repo (size). Download the 8 *.pcap_ISCX.csv files from Kaggle:
-#   https://www.kaggle.com/datasets/chethuhn/network-intrusion-dataset
-# and put them in data/ . These CSVs have no timestamp column. Capture week per the dataset
-# documentation (not derived from rows): 3-7 July 2017 (Mon benign, Wed DoS, Fri DDoS).
+"""CIC-IDS-2017 loader and cleaner (replaces the synthetic generator for evaluation).
+
+The CSVs are NOT in the repo (size). Download the 8 *.pcap_ISCX.csv files from Kaggle:
+  https://www.kaggle.com/datasets/chethuhn/network-intrusion-dataset
+and put them in data/. These CSVs have no timestamp column. Capture week per the dataset
+documentation (not derived from rows): 3-7 July 2017 (Mon benign, Wed DoS, Fri DDoS).
+"""
 import hashlib
 import json
 import platform
@@ -30,6 +32,7 @@ SENTINEL = ("Init_Win_bytes_forward", "Init_Win_bytes_backward")
 
 
 def read_raw(path):
+    """Read a raw CIC-IDS-2017 CSV and strip whitespace from column names and labels."""
     df = pd.read_csv(path, encoding="latin-1", low_memory=False)
     df.columns = [c.strip() for c in df.columns]
     df["Label"] = df["Label"].astype(str).str.strip()
@@ -37,71 +40,85 @@ def read_raw(path):
 
 
 def clean(df):
+    """Deduplicate, drop conflicting/constant columns, and mask inf/invalid negatives to NaN."""
     # order: exact dedup -> drop rows whose features repeat under another label
     #        -> drop columns -> inf / invalid negatives become NaN (imputed later from TRAIN rows)
-    rep = {"raw_rows": int(len(df))}
-    d = df.drop_duplicates()
-    rep["exact_dup_removed"] = int(len(df) - len(d))
-    fc = [c for c in d.columns if c != "Label"]
-    conflict = d.duplicated(subset=fc, keep=False)
-    rep["label_conflict_rows_removed"] = int(conflict.sum())
-    d = d[~conflict]
-    d = d.drop(columns=[c for c in DROP_COLS + ZERO_VAR if c in d.columns]).reset_index(drop=True)
-    rep["rows_after"] = int(len(d))
-    rep["labels_after"] = {k: int(v) for k, v in d["Label"].value_counts().items()}
-    feats = [c for c in d.columns if c != "Label"]
-    X = d[feats].replace([np.inf, -np.inf], np.nan)
-    neg = [c for c in feats if c not in SENTINEL]
-    X[neg] = X[neg].mask(X[neg] < 0)
-    bad = X.isna().any(axis=1)
-    rep["rows_with_nan_after_invalidation_by_label"] = {
-        k: int(v) for k, v in d.loc[bad, "Label"].value_counts().items()}
-    rep["sentinel_min"] = {c: float(X[c].min()) for c in SENTINEL if c in X}
-    X["Label"] = d["Label"].values
-    return X, rep
+    report = {"raw_rows": int(len(df))}
+    deduped = df.drop_duplicates()
+    report["exact_dup_removed"] = int(len(df) - len(deduped))
+    feature_cols = [c for c in deduped.columns if c != "Label"]
+    conflict_mask = deduped.duplicated(subset=feature_cols, keep=False)
+    report["label_conflict_rows_removed"] = int(conflict_mask.sum())
+    cleaned = deduped[~conflict_mask]
+    cleaned = cleaned.drop(columns=[c for c in DROP_COLS + ZERO_VAR if c in cleaned.columns]).reset_index(drop=True)
+    report["rows_after"] = int(len(cleaned))
+    report["labels_after"] = {k: int(v) for k, v in cleaned["Label"].value_counts().items()}
+    feature_cols = [c for c in cleaned.columns if c != "Label"]
+    X = cleaned[feature_cols].replace([np.inf, -np.inf], np.nan)
+    non_sentinel_cols = [c for c in feature_cols if c not in SENTINEL]
+    X[non_sentinel_cols] = X[non_sentinel_cols].mask(X[non_sentinel_cols] < 0)
+    has_nan = X.isna().any(axis=1)
+    report["rows_with_nan_after_invalidation_by_label"] = {
+        k: int(v) for k, v in cleaned.loc[has_nan, "Label"].value_counts().items()
+    }
+    report["sentinel_min"] = {c: float(X[c].min()) for c in SENTINEL if c in X}
+    X["Label"] = cleaned["Label"].values
+    return X, report
 
 
-def _sha256(p):
-    h = hashlib.sha256()
-    with open(p, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def _sha256(file_path):
+    """Compute the SHA-256 hex digest of a file in 1 MiB chunks."""
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as file_obj:
+        for chunk in iter(lambda: file_obj.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_all(data_dir="data"):
-    data, reps = {}, {}
+    """Load, clean, and checksum the Monday, Wednesday, and Friday CIC-IDS-2017 CSVs."""
+    data, reports = {}, {}
     for key, name in FILES.items():
-        p = Path(data_dir) / name
-        if not p.exists():
-            raise SystemExit("missing " + str(p) + "\nDownload CIC-IDS-2017 from " + KAGGLE_URL +
-                             " into " + str(data_dir) + "/")
-        X, rep = clean(read_raw(p))
-        rep.update(file=name, bytes=p.stat().st_size, sha256=_sha256(p))
-        data[key], reps[key] = X, rep
-    return data, reps
+        file_path = Path(data_dir) / name
+        if not file_path.exists():
+            raise SystemExit(
+                "missing " + str(file_path) + "\nDownload CIC-IDS-2017 from " + KAGGLE_URL
+                + " into " + str(data_dir) + "/"
+            )
+        X, report = clean(read_raw(file_path))
+        report.update(file=name, bytes=file_path.stat().st_size, sha256=_sha256(file_path))
+        data[key], reports[key] = X, report
+    return data, reports
 
 
 def main(data_dir="data", out="results/data_report.json"):
-    data, reps = load_all(data_dir)
-    cols = {tuple(v.columns) for v in data.values()}
+    """Generate the CIC-IDS-2017 data quality report JSON."""
+    data, reports = load_all(data_dir)
+    col_sets = {tuple(df.columns) for df in data.values()}
     report = dict(
         dataset="CIC-IDS-2017 (MachineLearningCVE-style CSVs, Kaggle copy)",
         source=KAGGLE_URL,
         date_range="no timestamp column in these CSVs; capture week 3-7 July 2017 per dataset "
                    "documentation (not derived from the rows)",
-        feature_columns_identical=len(cols) == 1,
-        n_features=len(next(iter(cols))) - 1,
+        feature_columns_identical=len(col_sets) == 1,
+        n_features=len(next(iter(col_sets))) - 1,
         env=dict(python=sys.version.split()[0], platform=platform.platform(),
                  numpy=np.__version__, pandas=pd.__version__,
                  run_utc=datetime.now(timezone.utc).isoformat(timespec="seconds")),
-        files=reps)
+        files=reports,
+    )
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8", newline="\n")
-    print(json.dumps({k: {x: v[x] for x in ("raw_rows", "exact_dup_removed",
-                                            "label_conflict_rows_removed", "rows_after", "labels_after",
-                                            "rows_with_nan_after_invalidation_by_label", "sentinel_min")}
-                      for k, v in reps.items()}, indent=2))
+    print(json.dumps({
+        k: {
+            x: v[x] for x in (
+                "raw_rows", "exact_dup_removed", "label_conflict_rows_removed",
+                "rows_after", "labels_after", "rows_with_nan_after_invalidation_by_label",
+                "sentinel_min",
+            )
+        }
+        for k, v in reports.items()
+    }, indent=2))
     print("feature_columns_identical:", report["feature_columns_identical"],
           "| n_features:", report["n_features"], "| wrote", out)
 

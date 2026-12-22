@@ -1,3 +1,4 @@
+"""FastAPI entrypoint for the Smart Grid IDS backend service."""
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,7 +11,7 @@ from backend.routers import detect, metrics, alerts, stream
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: init DB, load model if it exists
+    """Initialize SQLite storage and load any persisted EnsembleDetector on startup."""
     await db.init_db()
     app.state.detector = EnsembleDetector.load(settings.model_path)
     if app.state.detector.is_trained:

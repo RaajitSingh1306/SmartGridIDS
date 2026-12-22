@@ -6,7 +6,7 @@ Each message is a JSON DetectionResult + the raw record values.
 
 import asyncio
 import json
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Request
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query
 from starlette.concurrency import run_in_threadpool
 from backend.auth import key_ok
 from backend.data_gen import load_dataset
@@ -22,19 +22,20 @@ async def stream(
     delay_ms: int = Query(500, ge=100, le=5000),
     api_key: str = Query(""),
 ):
+    """Stream scored dataset rows to a WebSocket client at delay_ms intervals."""
     if not key_ok(api_key):
         await websocket.close(code=1008)
         return
     await websocket.accept()
-    det = websocket.app.state.detector
+    detector = websocket.app.state.detector
 
-    if not det.is_trained:
+    if not detector.is_trained:
         await websocket.send_json({"error": "Model not trained"})
         await websocket.close()
         return
 
     df, _ = load_dataset(settings.data_path)
-    delay  = delay_ms / 1000.0
+    delay = delay_ms / 1000.0
 
     try:
         for _, row in df.iterrows():
@@ -44,7 +45,7 @@ async def stream(
                 "Requests_per_SM":              float(row["Requests_per_SM"]),
                 "Network_Latency_ms":           float(row["Network_Latency_ms"]),
             }
-            result = await run_in_threadpool(det.predict_one, record)
+            result = await run_in_threadpool(detector.predict_one, record)
             if result["is_anomaly"]:
                 await db.insert_alert(result, record)
             payload = {**result, **record}

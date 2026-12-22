@@ -1,3 +1,4 @@
+"""Pydantic request and response schemas for the Smart Grid IDS API."""
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
 from datetime import datetime

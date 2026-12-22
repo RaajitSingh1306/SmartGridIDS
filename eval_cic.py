@@ -1,8 +1,11 @@
-# eval_cic.py : ONE seeded run on REAL data (CIC-IDS-2017) -> results/cic_results.json + .csv
-# Rerun:  python eval_cic.py          (data/ must hold the 3 CSVs; see backend/cic_data.py for the source link)
-# Protocol: fit Isolation Forest on Monday benign rows only (70%); alert threshold = 99th percentile of the
-# other 30% of Monday scores; test on Wednesday (DoS) and Friday-Afternoon (DDoS), each with its own same-day
-# benign rows. The CSVs carry no timestamps, so the split is by capture day, not by row time.
+"""
+eval_cic.py : ONE seeded run on REAL data (CIC-IDS-2017) -> results/cic_results.json + .csv.
+
+Rerun:  python eval_cic.py          (data/ must hold the 3 CSVs; see backend/cic_data.py for the source link)
+Protocol: fit Isolation Forest on Monday benign rows only (70%); alert threshold = 99th percentile of the
+other 30% of Monday scores; test on Wednesday (DoS) and Friday-Afternoon (DDoS), each with its own same-day
+benign rows. The CSVs carry no timestamps, so the split is by capture day, not by row time.
+"""
 import json
 import platform
 import sys
@@ -30,129 +33,222 @@ START, END = "<!-- CIC-RESULTS:START", "<!-- CIC-RESULTS:END -->"
 
 
 def flag_metrics(y, flag):
-    tp = int((flag & (y == 1)).sum()); fp = int((flag & (y == 0)).sum())
-    p, n = int((y == 1).sum()), int((y == 0).sum())
-    tpr, fpr = tp / p, fp / n
-    den = tpr * 0.05 + fpr * 0.95
-    return dict(fpr=fpr, recall=tpr, precision=(tp / (tp + fp)) if tp + fp else float("nan"),
-                precision_at_5pct_prevalence=(tpr * 0.05 / den) if den > 0 else float("nan"))
+    """Compute FPR, recall, precision, and precision calibrated to 5% attack prevalence."""
+    tp = int((flag & (y == 1)).sum())
+    fp = int((flag & (y == 0)).sum())
+    n_positives = int((y == 1).sum())
+    n_negatives = int((y == 0).sum())
+    tpr = tp / n_positives
+    fpr = fp / n_negatives
+    denom = tpr * 0.05 + fpr * 0.95
+    return dict(
+        fpr=fpr,
+        recall=tpr,
+        precision=(tp / (tp + fp)) if tp + fp else float("nan"),
+        precision_at_5pct_prevalence=(tpr * 0.05 / denom) if denom > 0 else float("nan"),
+    )
 
 
-def rank_metrics(y, s):
-    return dict(roc_auc=float(roc_auc_score(y, s)), pr_auc=float(average_precision_score(y, s)))
+def rank_metrics(y, scores):
+    """Compute ROC-AUC and PR-AUC for continuous anomaly scores."""
+    return dict(
+        roc_auc=float(roc_auc_score(y, scores)),
+        pr_auc=float(average_precision_score(y, scores)),
+    )
 
 
-def prep(df, feats, med):
-    return df[feats].fillna(med).to_numpy(dtype=float)
+def prep(df, feature_cols, medians):
+    """Fill missing values with training medians and return a float numpy array."""
+    return df[feature_cols].fillna(medians).to_numpy(dtype=float)
 
 
 def run(data_dir="data"):
-    data, reps = cic_data.load_all(data_dir)
-    mon = data["monday"]
-    feats = [c for c in mon.columns if c != "Label"]
-    pps_j = feats.index("Flow Packets/s")
+    """Execute the multi-seed CIC-IDS-2017 benchmark across Wednesday DoS and Friday DDoS."""
+    data, reports = cic_data.load_all(data_dir)
+    monday_df = data["monday"]
+    feature_cols = [c for c in monday_df.columns if c != "Label"]
+    pps_col_idx = feature_cols.index("Flow Packets/s")
     rows, types = [], []
     for seed in SEEDS:
-        t0 = time.time(); rng = np.random.default_rng(seed)
-        perm = rng.permutation(len(mon)); k = int(0.7 * len(mon))
-        fit_df, cal_df = mon.iloc[perm[:k]], mon.iloc[perm[k:]]
-        med = fit_df[feats].median()
-        Xfit, Xcal = prep(fit_df, feats, med), prep(cal_df, feats, med)
-        if len(Xfit) > FIT_ROWS:
-            Xfit = Xfit[rng.choice(len(Xfit), FIT_ROWS, replace=False)]
-        ifm = IsolationForest(n_estimators=200, contamination="auto", random_state=seed, n_jobs=-1).fit(Xfit)
-        thr_if = float(np.quantile(-ifm.score_samples(Xcal), 1 - FPR))
-        thr_auto = float(-ifm.offset_)                       # contamination="auto": offset_ = -0.5
-        thr_pps = float(np.quantile(Xcal[:, pps_j], 1 - FPR))
-        sup = {}
-        for test, key in TESTS.items():
-            tr = data[OTHER[test]]
-            if len(tr) > SUP_ROWS:
-                tr = tr.iloc[rng.choice(len(tr), SUP_ROWS, replace=False)]
-            ytr = (tr["Label"] != "BENIGN").astype(int).to_numpy()
-            sup[test] = RandomForestClassifier(n_estimators=100, random_state=seed, n_jobs=-1).fit(prep(tr, feats, med), ytr)
-        for test, key in TESTS.items():
-            df = data[key]; lab = df["Label"].to_numpy(); y = (lab != "BENIGN").astype(int)
-            X = prep(df, feats, med)
-            s_if = -ifm.score_samples(X); s_pps = X[:, pps_j]; s_rf = sup[test].predict_proba(X)[:, 1]
-            cases = (("IF_calibrated", s_if >= thr_if, s_if, thr_if), ("IF_auto", s_if > thr_auto, s_if, thr_auto),
-                     ("pps_rule", s_pps > thr_pps, s_pps, thr_pps), ("RF_supervised_other_day", s_rf >= 0.5, s_rf, 0.5))
-            for name, flag, score, thr in cases:
-                rows.append(dict(seed=seed, test=test, model=name, n_test=len(y), n_attacks=int(y.sum()),
-                                 n_benign=int((y == 0).sum()), threshold=thr,
-                                 **flag_metrics(y, flag), **rank_metrics(y, score)))
-                if test == "wednesday_DoS" and name != "RF_supervised_other_day":
-                    for a in sorted(set(lab) - {"BENIGN"}):
-                        m = lab == a
-                        types.append(dict(seed=seed, model=name, attack=a, n=int(m.sum()), recall=float(flag[m].mean())))
-        print("seed", seed, "done in", round(time.time() - t0), "s", flush=True)
-    return rows, types, reps, feats
+        seed_start = time.time()
+        rng = np.random.default_rng(seed)
+        perm_indices = rng.permutation(len(monday_df))
+        split_idx = int(0.7 * len(monday_df))
+        fit_df, cal_df = monday_df.iloc[perm_indices[:split_idx]], monday_df.iloc[perm_indices[split_idx:]]
+        medians = fit_df[feature_cols].median()
+        X_fit, X_cal = prep(fit_df, feature_cols, medians), prep(cal_df, feature_cols, medians)
+        if len(X_fit) > FIT_ROWS:
+            X_fit = X_fit[rng.choice(len(X_fit), FIT_ROWS, replace=False)]
+        if_model = IsolationForest(n_estimators=200, contamination="auto", random_state=seed, n_jobs=-1).fit(X_fit)
+        if_threshold = float(np.quantile(-if_model.score_samples(X_cal), 1 - FPR))
+        auto_threshold = float(-if_model.offset_)            # contamination="auto": offset_ = -0.5
+        pps_threshold = float(np.quantile(X_cal[:, pps_col_idx], 1 - FPR))
+        supervised_models = {}
+        for test_name in TESTS:
+            train_df = data[OTHER[test_name]]
+            if len(train_df) > SUP_ROWS:
+                train_df = train_df.iloc[rng.choice(len(train_df), SUP_ROWS, replace=False)]
+            y_train = (train_df["Label"] != "BENIGN").astype(int).to_numpy()
+            supervised_models[test_name] = (
+                RandomForestClassifier(n_estimators=100, random_state=seed, n_jobs=-1)
+                .fit(prep(train_df, feature_cols, medians), y_train)
+            )
+        for test_name, data_key in TESTS.items():
+            df = data[data_key]
+            labels = df["Label"].to_numpy()
+            y = (labels != "BENIGN").astype(int)
+            X = prep(df, feature_cols, medians)
+            if_scores = -if_model.score_samples(X)
+            pps_scores = X[:, pps_col_idx]
+            rf_scores = supervised_models[test_name].predict_proba(X)[:, 1]
+            cases = (
+                ("IF_calibrated", if_scores >= if_threshold, if_scores, if_threshold),
+                ("IF_auto", if_scores > auto_threshold, if_scores, auto_threshold),
+                ("pps_rule", pps_scores > pps_threshold, pps_scores, pps_threshold),
+                ("RF_supervised_other_day", rf_scores >= 0.5, rf_scores, 0.5),
+            )
+            for model_name, preds, scores, threshold in cases:
+                rows.append(
+                    dict(
+                        seed=seed,
+                        test=test_name,
+                        model=model_name,
+                        n_test=len(y),
+                        n_attacks=int(y.sum()),
+                        n_benign=int((y == 0).sum()),
+                        threshold=threshold,
+                        **flag_metrics(y, preds),
+                        **rank_metrics(y, scores),
+                    )
+                )
+                if test_name == "wednesday_DoS" and model_name != "RF_supervised_other_day":
+                    for attack_name in sorted(set(labels) - {"BENIGN"}):
+                        attack_mask = labels == attack_name
+                        types.append(
+                            dict(
+                                seed=seed,
+                                model=model_name,
+                                attack=attack_name,
+                                n=int(attack_mask.sum()),
+                                recall=float(preds[attack_mask].mean()),
+                            )
+                        )
+        print("seed", seed, "done in", round(time.time() - seed_start), "s", flush=True)
+    return rows, types, reports, feature_cols
 
 
 def summarise(rows, types):
-    df = pd.DataFrame(rows); out = {}
-    for test in TESTS:
-        out[test] = {}
-        for mo in MODELS:
-            g = df[(df.test == test) & (df.model == mo)]
-            out[test][mo] = {c: dict(mean=round(float(g[c].mean()), 4), sd=round(float(g[c].std(ddof=1)), 4)) for c in METRICS}
-    td = pd.DataFrame(types); by = {}
-    for (mo, a), g in td.groupby(["model", "attack"]):
-        by.setdefault(a, {"n": int(g["n"].iloc[0])})[mo] = dict(mean=round(float(g["recall"].mean()), 4), sd=round(float(g["recall"].std(ddof=1)), 4))
-    return out, by
+    """Aggregate per-seed metrics by test set/model and Wednesday recall by attack type."""
+    df = pd.DataFrame(rows)
+    summary = {}
+    for test_name in TESTS:
+        summary[test_name] = {}
+        for model_name in MODELS:
+            group = df[(df.test == test_name) & (df.model == model_name)]
+            summary[test_name][model_name] = {
+                col: dict(mean=round(float(group[col].mean()), 4), sd=round(float(group[col].std(ddof=1)), 4))
+                for col in METRICS
+            }
+    types_df = pd.DataFrame(types)
+    by_attack = {}
+    for (model_name, attack_name), group in types_df.groupby(["model", "attack"]):
+        by_attack.setdefault(attack_name, {"n": int(group["n"].iloc[0])})[model_name] = dict(
+            mean=round(float(group["recall"].mean()), 4),
+            sd=round(float(group["recall"].std(ddof=1)), 4),
+        )
+    return summary, by_attack
 
 
 def render_block(out):
-    s, by = out["summary"], out["wednesday_attack_types"]
-    cell = lambda c: "-" if c["mean"] != c["mean"] else f"{c['mean']:.3f} \u00b1 {c['sd']:.3f}"
-    L = [START + " (generated by eval_cic.py from results/cic_results.json; do not edit by hand) -->",
-         f"Mean \u00b1 sd over seeds {out['seeds'][0]}-{out['seeds'][-1]} (scikit-learn {out['env']['scikit_learn']}). "
-         f"Alert threshold = 99th percentile of held-out Monday benign scores (target false-alarm rate {out['fpr_budget']:.0%}).",
-         "", "| Test set | Model | FPR on same-day benign | Recall | Precision at 5% attack prevalence | ROC-AUC | PR-AUC |",
-         "|---|---|---|---|---|---|---|"]
-    for t in TESTS:
-        for m in MODELS:
-            c = s[t][m]
-            L.append(f"| {t} | {m} | " + " | ".join(cell(c[k]) for k in METRICS) + " |")
-    L += ["", "Wednesday recall by attack type (IF_calibrated / IF_auto / pps_rule):", "",
-          "| Attack | n (after dedup) | IF_calibrated | IF_auto | pps_rule |", "|---|---|---|---|---|"]
-    for a, v in sorted(by.items()):
-        L.append(f"| {a} | {v['n']} | " + " | ".join(cell(v[m]) for m in ("IF_calibrated", "IF_auto", "pps_rule")) + " |")
-    L.append(END)
-    return "\n".join(L)
+    """Render the Markdown CIC-IDS-2017 results tables from the saved JSON payload."""
+    summary, by_attack = out["summary"], out["wednesday_attack_types"]
+
+    def format_cell(metric):
+        return "-" if metric["mean"] != metric["mean"] else f"{metric['mean']:.3f} \u00b1 {metric['sd']:.3f}"
+
+    lines = [
+        START + " (generated by eval_cic.py from results/cic_results.json; do not edit by hand) -->",
+        f"Mean \u00b1 sd over seeds {out['seeds'][0]}-{out['seeds'][-1]} (scikit-learn {out['env']['scikit_learn']}). "
+        f"Alert threshold = 99th percentile of held-out Monday benign scores (target false-alarm rate {out['fpr_budget']:.0%}).",
+        "",
+        "| Test set | Model | FPR on same-day benign | Recall | Precision at 5% attack prevalence | ROC-AUC | PR-AUC |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for test_name in TESTS:
+        for model_name in MODELS:
+            metrics = summary[test_name][model_name]
+            lines.append(
+                f"| {test_name} | {model_name} | "
+                + " | ".join(format_cell(metrics[metric_name]) for metric_name in METRICS)
+                + " |"
+            )
+    lines += [
+        "",
+        "Wednesday recall by attack type (IF_calibrated / IF_auto / pps_rule):",
+        "",
+        "| Attack | n (after dedup) | IF_calibrated | IF_auto | pps_rule |",
+        "|---|---|---|---|---|",
+    ]
+    for attack_name, attack_stats in sorted(by_attack.items()):
+        lines.append(
+            f"| {attack_name} | {attack_stats['n']} | "
+            + " | ".join(format_cell(attack_stats[model_name]) for model_name in ("IF_calibrated", "IF_auto", "pps_rule"))
+            + " |"
+        )
+    lines.append(END)
+    return "\n".join(lines)
 
 
 def update_readme(out, path="README.md"):
-    p = Path(path)
-    if not p.exists():
+    """Replace the generated CIC-IDS-2017 block between CIC-RESULTS markers in README.md."""
+    readme_path = Path(path)
+    if not readme_path.exists():
         return "README.md not found: table not written"
-    raw = p.read_bytes(); eol = "\r\n" if b"\r\n" in raw else "\n"
-    t = raw.decode("utf-8").replace("\r\n", "\n")
-    if START not in t or END not in t:
+    raw = readme_path.read_bytes()
+    eol = "\r\n" if b"\r\n" in raw else "\n"
+    text = raw.decode("utf-8").replace("\r\n", "\n")
+    if START not in text or END not in text:
         return "CIC-RESULTS markers not found in README.md: table not written"
-    a = t.index(START); b = t.index(END) + len(END)
-    with open(p, "w", encoding="utf-8", newline="") as h:
-        h.write((t[:a] + render_block(out) + t[b:]).replace("\n", eol))
+    start_idx = text.index(START)
+    end_idx = text.index(END) + len(END)
+    with open(readme_path, "w", encoding="utf-8", newline="") as handle:
+        handle.write((text[:start_idx] + render_block(out) + text[end_idx:]).replace("\n", eol))
     return "README.md CIC results table updated"
 
 
 def main(data_dir="data"):
-    rows, types, reps, feats = run(data_dir)
-    summ, by = summarise(rows, types)
-    env = dict(python=sys.version.split()[0], platform=platform.platform(), numpy=np.__version__,
-               pandas=pd.__version__, scikit_learn=sklearn.__version__, run_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"))
-    out = dict(seeds=SEEDS, env=env, dataset="CIC-IDS-2017 (real captured traffic, enterprise testbed; NOT smart-grid traffic)",
-               source=cic_data.KAGGLE_URL,
-               data_date_range="no timestamp column in these CSVs; capture week 3-7 July 2017 per dataset documentation (not derived from rows)",
-               protocol="fit IF on Monday benign (70%); threshold = 99th pct of other 30% of Monday scores; test Wed DoS and Fri DDoS with same-day benign",
-               fpr_budget=FPR, n_features=len(feats), features=feats,
-               supervised_baseline="RF trained on the OTHER test day (Wed->Fri, Fri->Wed), threshold 0.5",
-               data_files=reps, summary=summ, wednesday_attack_types=by,
-               results=[{k: (None if isinstance(v, float) and v != v else v) for k, v in r.items()} for r in rows])
+    """Run CIC-IDS-2017 evaluation, write JSON/CSV artifacts, and update README.md."""
+    rows, types, reports, feature_cols = run(data_dir)
+    summary, by_attack = summarise(rows, types)
+    env = dict(
+        python=sys.version.split()[0],
+        platform=platform.platform(),
+        numpy=np.__version__,
+        pandas=pd.__version__,
+        scikit_learn=sklearn.__version__,
+        run_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
+    payload = dict(
+        seeds=SEEDS,
+        env=env,
+        dataset="CIC-IDS-2017 (real captured traffic, enterprise testbed; NOT smart-grid traffic)",
+        source=cic_data.KAGGLE_URL,
+        data_date_range="no timestamp column in these CSVs; capture week 3-7 July 2017 per dataset documentation (not derived from rows)",
+        protocol="fit IF on Monday benign (70%); threshold = 99th pct of other 30% of Monday scores; test Wed DoS and Fri DDoS with same-day benign",
+        fpr_budget=FPR,
+        n_features=len(feature_cols),
+        features=feature_cols,
+        supervised_baseline="RF trained on the OTHER test day (Wed->Fri, Fri->Wed), threshold 0.5",
+        data_files=reports,
+        summary=summary,
+        wednesday_attack_types=by_attack,
+        results=[{k: (None if isinstance(v, float) and v != v else v) for k, v in row.items()} for row in rows],
+    )
     Path("results").mkdir(exist_ok=True)
-    Path("results/cic_results.json").write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8", newline="\n")
+    Path("results/cic_results.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8", newline="\n")
     pd.DataFrame(rows).to_csv("results/cic_results.csv", index=False, lineterminator="\n")
-    print(render_block(out)); print(update_readme(out))
+    print(render_block(payload))
+    print(update_readme(payload))
 
 
 if __name__ == "__main__":
