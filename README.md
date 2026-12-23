@@ -1,6 +1,6 @@
 # Smart Grid IDS — Hybrid ML Intrusion Detection
 
-**Status:** Partial   ·   **Demo:** none (local FastAPI `:8000` + NiceGUI `:8080` dashboard; synthetic fallback for demo)
+**Status:** Partial   ·   **Demo:** none (local FastAPI `:8000` + NiceGUI `:8080` dashboard; synthetic fallback for demo)   ·   **Repo:** [GitHub](https://github.com/RaajitSingh1306/SmartGridIDS)
 
 Detects network flooding anomalies using an unsupervised **Isolation Forest** + **TreeSHAP** explainability engine, evaluated on real **CIC-IDS-2017** flow-level DoS/DDoS traffic (Monday benign baseline → Wednesday DoS / Friday DDoS) alongside a separate synthetic telemetry generator. On Wednesday DoS, calibrated Isolation Forest reaches **ROC-AUC 0.928 ± 0.002** (`0.698` recall, `0.020` FPR); on Friday DDoS it drops to **ROC-AUC 0.679 ± 0.005** (`0.148` recall, `0.098` FPR), **barely beating the single-feature oriented `pps_rule` on ROC-AUC (`0.679` vs `0.667`) and losing on PR-AUC (`0.647` vs `0.687`)** (`pps_rule` uses the *other* day's labels to set its direction while Isolation Forest uses none).
 
