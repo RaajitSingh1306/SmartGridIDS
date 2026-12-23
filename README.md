@@ -2,7 +2,7 @@
 
 **Status:** Partial   ·   **Demo:** none (local FastAPI `:8000` + NiceGUI `:8080` dashboard; synthetic fallback for demo)
 
-Detects network flooding anomalies using an unsupervised **Isolation Forest** + **TreeSHAP** explainability engine, evaluated on real **CIC-IDS-2017** flow-level DoS/DDoS traffic (Monday benign baseline → Wednesday DoS / Friday DDoS) alongside a separate synthetic telemetry generator. On Wednesday DoS, calibrated Isolation Forest reaches **ROC-AUC 0.928 ± 0.002** (`0.698` recall, `0.020` FPR) vs **`0.117`** for the packet-rate rule baseline; on Friday DDoS it drops to **ROC-AUC 0.679 ± 0.005** (`0.148` recall, `0.098` FPR).
+Detects network flooding anomalies using an unsupervised **Isolation Forest** + **TreeSHAP** explainability engine, evaluated on real **CIC-IDS-2017** flow-level DoS/DDoS traffic (Monday benign baseline → Wednesday DoS / Friday DDoS) alongside a separate synthetic telemetry generator. On Wednesday DoS, calibrated Isolation Forest reaches **ROC-AUC 0.928 ± 0.002** (`0.698` recall, `0.020` FPR); on Friday DDoS it drops to **ROC-AUC 0.679 ± 0.005** (`0.148` recall, `0.098` FPR), **barely beating the single-feature oriented `pps_rule` on ROC-AUC (`0.679` vs `0.667`) and losing on PR-AUC (`0.647` vs `0.687`)** (`pps_rule` uses the *other* day's labels to set its direction while Isolation Forest uses none).
 
 ## Problem
 
@@ -94,26 +94,26 @@ Mean ± sd over seeds 0-4 (scikit-learn 1.9.1). Alert threshold = 99th percentil
 |---|---|---|---|---|---|---|
 | wednesday_DoS | IF_calibrated | 0.020 ± 0.001 | 0.698 ± 0.033 | 0.651 ± 0.008 | 0.928 ± 0.002 | 0.825 ± 0.007 |
 | wednesday_DoS | IF_auto | 0.092 ± 0.004 | 0.877 ± 0.001 | 0.335 ± 0.009 | 0.928 ± 0.002 | 0.825 ± 0.007 |
-| wednesday_DoS | pps_rule | 0.011 ± 0.000 | 0.001 ± 0.000 | 0.003 ± 0.000 | 0.117 ± 0.000 | 0.188 ± 0.000 |
+| wednesday_DoS | pps_rule | 0.006 ± 0.000 | 0.017 ± 0.000 | 0.132 ± 0.003 | 0.883 ± 0.000 | 0.777 ± 0.000 |
 | wednesday_DoS | RF_supervised_other_day | 0.001 ± 0.000 | 0.001 ± 0.000 | 0.036 ± 0.005 | 0.965 ± 0.006 | 0.931 ± 0.009 |
 | friday_DDoS | IF_calibrated | 0.098 ± 0.001 | 0.148 ± 0.026 | 0.073 ± 0.012 | 0.679 ± 0.005 | 0.647 ± 0.003 |
 | friday_DDoS | IF_auto | 0.238 ± 0.002 | 0.635 ± 0.000 | 0.123 ± 0.001 | 0.679 ± 0.005 | 0.647 ± 0.003 |
-| friday_DDoS | pps_rule | 0.006 ± 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 | 0.333 ± 0.000 | 0.453 ± 0.000 |
+| friday_DDoS | pps_rule | 0.003 ± 0.000 | 0.000 ± 0.000 | 0.001 ± 0.000 | 0.667 ± 0.000 | 0.687 ± 0.000 |
 | friday_DDoS | RF_supervised_other_day | 0.001 ± 0.000 | 0.635 ± 0.001 | 0.977 ± 0.002 | 0.896 ± 0.047 | 0.922 ± 0.032 |
 
 Wednesday recall by attack type (IF_calibrated / IF_auto / pps_rule):
 
 | Attack | n (after dedup) | IF_calibrated | IF_auto | pps_rule |
 |---|---|---|---|---|
-| DoS GoldenEye | 10286 | 0.002 ± 0.002 | 0.657 ± 0.017 | 0.000 ± 0.000 |
-| DoS Hulk | 172802 | 0.774 ± 0.035 | 0.900 ± 0.000 | 0.001 ± 0.000 |
+| DoS GoldenEye | 10286 | 0.002 ± 0.002 | 0.657 ± 0.017 | 0.158 ± 0.002 |
+| DoS Hulk | 172802 | 0.774 ± 0.035 | 0.900 ± 0.000 | 0.002 ± 0.000 |
 | DoS Slowhttptest | 5228 | 0.049 ± 0.025 | 0.831 ± 0.005 | 0.000 ± 0.000 |
-| DoS slowloris | 5384 | 0.207 ± 0.110 | 0.586 ± 0.006 | 0.000 ± 0.000 |
+| DoS slowloris | 5384 | 0.207 ± 0.110 | 0.586 ± 0.006 | 0.221 ± 0.004 |
 | Heartbleed | 11 | 1.000 ± 0.000 | 1.000 ± 0.000 | 0.000 ± 0.000 |
 <!-- CIC-RESULTS:END -->
 
 **What didn't work:**
-- **`pps_rule` baseline:** scored below chance on both days (`0.117` / `0.333` ROC-AUC).
+- **Packet-rate baseline (`pps_rule`) orientation:** The original `pps_rule` pointed in the wrong direction and scored `0.117` / `0.333` ROC-AUC — a bug discovered from inspecting test results. It is now oriented using the *other* test day's labels (the same protocol as `RF_supervised_other_day`: Wednesday from Friday, Friday from Wednesday), with the threshold taken from the matching tail of Monday calibration packet rates. Note that **`pps_rule` uses labels (from the other day) to set direction, whereas Isolation Forest uses no attack labels**. On Friday DDoS, Isolation Forest barely beats this one-feature rule.
 - **Calibrated IF on low-rate/stealth attacks:** near-zero recall on `DoS GoldenEye` (`0.002`) and `DoS Slowhttptest` (`0.049`).
 - **Friday DDoS shift:** benign FPR jumped to `0.098` (nearly 10× the 1% target) while recall dropped to `0.148`.
 

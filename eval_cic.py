@@ -82,10 +82,15 @@ def run(data_dir="data"):
         if_model = IsolationForest(n_estimators=200, contamination="auto", random_state=seed, n_jobs=-1).fit(X_fit)
         if_threshold = float(np.quantile(-if_model.score_samples(X_cal), 1 - FPR))
         auto_threshold = float(-if_model.offset_)            # contamination="auto": offset_ = -0.5
-        pps_threshold = float(np.quantile(X_cal[:, pps_col_idx], 1 - FPR))
         supervised_models = {}
+        pps_orientation = {}
         for test_name in TESTS:
             train_df = data[OTHER[test_name]]
+            y_other_full = (train_df["Label"] != "BENIGN").astype(int).to_numpy()
+            other_pps_raw = prep(train_df, feature_cols, medians)[:, pps_col_idx]
+            other_auc = float(roc_auc_score(y_other_full, other_pps_raw))
+            sign = 1.0 if other_auc >= 0.5 else -1.0
+            pps_orientation[test_name] = dict(sign=sign, other_day=OTHER[test_name], other_day_raw_auc=round(other_auc, 4))
             if len(train_df) > SUP_ROWS:
                 train_df = train_df.iloc[rng.choice(len(train_df), SUP_ROWS, replace=False)]
             y_train = (train_df["Label"] != "BENIGN").astype(int).to_numpy()
@@ -99,7 +104,9 @@ def run(data_dir="data"):
             y = (labels != "BENIGN").astype(int)
             X = prep(df, feature_cols, medians)
             if_scores = -if_model.score_samples(X)
-            pps_scores = X[:, pps_col_idx]
+            sign = pps_orientation[test_name]["sign"]
+            pps_scores = sign * X[:, pps_col_idx]
+            pps_threshold = float(np.quantile(sign * X_cal[:, pps_col_idx], 1 - FPR))
             rf_scores = supervised_models[test_name].predict_proba(X)[:, 1]
             cases = (
                 ("IF_calibrated", if_scores >= if_threshold, if_scores, if_threshold),
@@ -117,6 +124,7 @@ def run(data_dir="data"):
                         n_attacks=int(y.sum()),
                         n_benign=int((y == 0).sum()),
                         threshold=threshold,
+                        pps_sign=(sign if model_name == "pps_rule" else None),
                         **flag_metrics(y, preds),
                         **rank_metrics(y, scores),
                     )
@@ -134,7 +142,7 @@ def run(data_dir="data"):
                             )
                         )
         print("seed", seed, "done in", round(time.time() - seed_start), "s", flush=True)
-    return rows, types, reports, feature_cols
+    return rows, types, reports, feature_cols, pps_orientation
 
 
 def summarise(rows, types):
@@ -218,7 +226,7 @@ def update_readme(out, path="README.md"):
 
 def main(data_dir="data"):
     """Run CIC-IDS-2017 evaluation, write JSON/CSV artifacts, and update README.md."""
-    rows, types, reports, feature_cols = run(data_dir)
+    rows, types, reports, feature_cols, pps_orientation = run(data_dir)
     summary, by_attack = summarise(rows, types)
     env = dict(
         python=sys.version.split()[0],
@@ -234,10 +242,11 @@ def main(data_dir="data"):
         dataset="CIC-IDS-2017 (real captured traffic, enterprise testbed; NOT smart-grid traffic)",
         source=cic_data.KAGGLE_URL,
         data_date_range="no timestamp column in these CSVs; capture week 3-7 July 2017 per dataset documentation (not derived from rows)",
-        protocol="fit IF on Monday benign (70%); threshold = 99th pct of other 30% of Monday scores; test Wed DoS and Fri DDoS with same-day benign",
+        protocol="fit IF on Monday benign (70%); threshold = 99th pct of other 30% of Monday scores; test Wed DoS and Fri DDoS with same-day benign; pps_rule sign oriented from the OTHER test day's labels (note: original wrong direction was discovered from test results)",
         fpr_budget=FPR,
         n_features=len(feature_cols),
         features=feature_cols,
+        pps_rule_orientation=pps_orientation,
         supervised_baseline="RF trained on the OTHER test day (Wed->Fri, Fri->Wed), threshold 0.5",
         data_files=reports,
         summary=summary,
